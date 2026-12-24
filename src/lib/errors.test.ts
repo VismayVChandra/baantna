@@ -12,6 +12,40 @@ describe('friendlyError', () => {
     );
   });
 
+  it('maps shared-space management business codes', () => {
+    expect(friendlyError({ message: 'invalid_space_name', code: 'P0001' })).toBe(
+      'Space name must be 1 to 80 characters.',
+    );
+    expect(friendlyError({ message: 'description_too_long' })).toBe(
+      'Keep the description to 500 characters or fewer.',
+    );
+    expect(friendlyError({ message: 'invalid_trip_dates: End date cannot be before start date' })).toBe(
+      'The end date cannot be before the start date.',
+    );
+    expect(friendlyError({ message: 'invalid_budget' })).toBe('Enter a budget greater than zero.');
+    expect(friendlyError({ message: 'trip_details_require_trip_space' })).toMatch(/only available for trip/i);
+    expect(friendlyError({ message: 'invalid_expiry: Expiry must be between 1 and 30 days' })).toBe(
+      'Invites can last between 1 and 30 days.',
+    );
+    expect(friendlyError({ message: 'invalid_max_uses' })).toMatch(/1 and 500/);
+    expect(friendlyError({ message: 'owner_cannot_leave: Make someone else the owner before leaving' })).toBe(
+      'Make someone else the owner before leaving this space.',
+    );
+    expect(
+      friendlyError({ message: 'nonzero_balance: This member still has an unsettled balance' }),
+    ).toBe('Settle all balances first — this member still has an unsettled balance.');
+    expect(friendlyError({ message: 'cannot_remove_owner' })).toMatch(/owner cannot be removed/i);
+    expect(friendlyError({ message: 'member_not_found' })).toMatch(/no longer active/i);
+    expect(friendlyError({ message: 'cannot_remove_self' })).toMatch(/leave space/i);
+    expect(friendlyError({ message: 'cannot_change_owner_role' })).toMatch(/transfer ownership/i);
+    expect(friendlyError({ message: 'already_owner' })).toMatch(/already own/i);
+    expect(friendlyError({ message: 'invalid_role' })).toMatch(/admin or member/i);
+    expect(friendlyError({ message: 'space_currency_locked' })).toMatch(/currency cannot change/i);
+    expect(friendlyError({ message: 'space_archived' })).toMatch(/archived/i);
+    expect(friendlyError({ message: 'too_many_active_invitations' })).toMatch(/5 active invites/i);
+    expect(friendlyError({ message: 'could_not_generate_code' })).toMatch(/invite code/i);
+  });
+
   it('maps Supabase Auth codes whether passed as strings, codes or messages', () => {
     expect(friendlyError('invalid_credentials')).toBe('Email or password is incorrect.');
     expect(friendlyError({ code: 'email_not_confirmed', message: 'Email not confirmed' })).toBe(

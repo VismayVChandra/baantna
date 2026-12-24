@@ -14,7 +14,10 @@ const ResetPasswordPage = lazy(() => import('../features/auth/ResetPasswordPage'
 const CallbackPage = lazy(() => import('../features/auth/CallbackPage'));
 const JoinPage = lazy(() => import('../pages/JoinPage'));
 const MoneyPage = lazy(() => import('../pages/app/MoneyPage'));
-const SpacesPage = lazy(() => import('../pages/app/SpacesPage'));
+const SpacesListPage = lazy(() => import('../features/spaces/SpacesListPage'));
+const CreateSpacePage = lazy(() => import('../features/spaces/CreateSpacePage'));
+const SpaceOverviewPage = lazy(() => import('../features/spaces/SpaceOverviewPage'));
+const SpaceSettingsPage = lazy(() => import('../features/spaces/SpaceSettingsPage'));
 const GoalsPage = lazy(() => import('../pages/app/GoalsPage'));
 const NotificationsPage = lazy(() => import('../features/notifications/NotificationsPage'));
 const SettingsPage = lazy(() => import('../features/settings/SettingsPage'));
@@ -53,7 +56,10 @@ export const router = createBrowserRouter([
         children: [
           { index: true, element: <Navigate to="/app/money" replace /> },
           { path: 'money', element: <MoneyPage /> },
-          { path: 'spaces', element: <SpacesPage /> },
+          { path: 'spaces', element: <SpacesListPage /> },
+          { path: 'spaces/new', element: <CreateSpacePage /> },
+          { path: 'spaces/:spaceId', element: <SpaceOverviewPage /> },
+          { path: 'spaces/:spaceId/settings', element: <SpaceSettingsPage /> },
           { path: 'goals', element: <GoalsPage /> },
           { path: 'notifications', element: <NotificationsPage /> },
           { path: 'settings', element: <SettingsPage /> },

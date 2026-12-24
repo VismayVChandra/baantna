@@ -1,4 +1,4 @@
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { CircleAlert, MailCheck, UserPlus } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
@@ -30,6 +30,7 @@ export default function JoinPage() {
   const { token, code } = useParams<{ token?: string; code?: string }>();
   const location = useLocation();
   const { user, authLoading } = useAuth();
+  const queryClient = useQueryClient();
 
   const startedForUser = useRef<string | null>(null);
 
@@ -50,6 +51,8 @@ export default function JoinPage() {
       throw new Error('invitation_not_found');
     },
     onSuccess: (data) => {
+      void queryClient.invalidateQueries({ queryKey: ['spaces'] });
+      void queryClient.invalidateQueries({ queryKey: ['space', data.space_id] });
       if (data.already_member) {
         toast.info("You're already a member of this space");
       } else {
@@ -116,18 +119,21 @@ export default function JoinPage() {
           </h1>
           <p className="mt-3 text-[15px] leading-relaxed text-ink-muted">
             {already
-              ? 'Nothing to do here — this invite belongs to a space you already belong to.'
-              : "The invite has been accepted and the space is now on your account. The expense feed and settle-up screens arrive in the next phase."}
+              ? "Nothing to do here — you're already a member of this space. Open it to see who's in."
+              : "The invite has been accepted and the space is now on your account. Open it to see who's in and invite the rest."}
           </p>
           <div className="mt-7 space-y-3">
-            <Link to="/app/spaces" className={buttonVariants({ fullWidth: true, size: 'lg' })}>
-              Open Shared Spaces
+            <Link
+              to={`/app/spaces/${joinMutation.data.space_id}`}
+              className={buttonVariants({ fullWidth: true, size: 'lg' })}
+            >
+              Open your space
             </Link>
             <Link
-              to="/app/money"
+              to="/app/spaces"
               className={buttonVariants({ variant: 'secondary', fullWidth: true, size: 'lg' })}
             >
-              Go to My Money
+              All shared spaces
             </Link>
           </div>
         </>

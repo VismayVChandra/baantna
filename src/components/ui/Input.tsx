@@ -19,6 +19,24 @@ export function Input({ className, invalid = false, ...props }: InputProps) {
   );
 }
 
+export interface TextareaProps extends ComponentPropsWithRef<'textarea'> {
+  invalid?: boolean;
+}
+
+export function Textarea({ className, invalid = false, ...props }: TextareaProps) {
+  return (
+    <textarea
+      className={cn(
+        'min-h-24 w-full rounded-md border bg-surface-2 px-3.5 py-3 text-base text-ink placeholder:text-ink-muted/70 transition-colors duration-150 focus:border-teal focus:bg-surface focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal disabled:cursor-not-allowed disabled:opacity-60',
+        invalid ? 'border-danger/70 focus:border-danger' : 'border-border',
+        className,
+      )}
+      aria-invalid={invalid || undefined}
+      {...props}
+    />
+  );
+}
+
 export interface SelectProps extends ComponentPropsWithRef<'select'> {
   invalid?: boolean;
 }
