@@ -1,0 +1,65 @@
+import { lazy, Suspense, type ReactNode } from 'react';
+import { createBrowserRouter, Navigate } from 'react-router-dom';
+import { FullPageLoader } from '../components/ui/Spinner';
+import AuthLayout from '../features/auth/AuthLayout';
+import RouteErrorPage from '../pages/RouteErrorPage';
+import AppShell from './AppShell';
+import RequireAuth from './RequireAuth';
+
+const LandingPage = lazy(() => import('../features/landing/LandingPage'));
+const LoginPage = lazy(() => import('../features/auth/LoginPage'));
+const SignupPage = lazy(() => import('../features/auth/SignupPage'));
+const ForgotPasswordPage = lazy(() => import('../features/auth/ForgotPasswordPage'));
+const ResetPasswordPage = lazy(() => import('../features/auth/ResetPasswordPage'));
+const CallbackPage = lazy(() => import('../features/auth/CallbackPage'));
+const JoinPage = lazy(() => import('../pages/JoinPage'));
+const MoneyPage = lazy(() => import('../pages/app/MoneyPage'));
+const SpacesPage = lazy(() => import('../pages/app/SpacesPage'));
+const GoalsPage = lazy(() => import('../pages/app/GoalsPage'));
+const NotificationsPage = lazy(() => import('../features/notifications/NotificationsPage'));
+const SettingsPage = lazy(() => import('../features/settings/SettingsPage'));
+const NotFoundPage = lazy(() => import('../pages/NotFoundPage'));
+
+/** Full-page Suspense wrapper for public, standalone routes. */
+function page(node: ReactNode) {
+  return <Suspense fallback={<FullPageLoader label="Loading…" />}>{node}</Suspense>;
+}
+
+export const router = createBrowserRouter([
+  { path: '/', element: page(<LandingPage />), errorElement: <RouteErrorPage /> },
+  {
+    path: '/auth',
+    element: <AuthLayout />,
+    errorElement: <RouteErrorPage />,
+    children: [
+      { index: true, element: <Navigate to="/auth/login" replace /> },
+      // AuthLayout supplies its own Suspense boundary around <Outlet />.
+      { path: 'login', element: <LoginPage /> },
+      { path: 'signup', element: <SignupPage /> },
+      { path: 'forgot-password', element: <ForgotPasswordPage /> },
+      { path: 'reset-password', element: <ResetPasswordPage /> },
+      { path: 'callback', element: <CallbackPage /> },
+    ],
+  },
+  { path: '/join/:token', element: page(<JoinPage />), errorElement: <RouteErrorPage /> },
+  { path: '/join/code/:code', element: page(<JoinPage />), errorElement: <RouteErrorPage /> },
+  {
+    element: <RequireAuth />,
+    errorElement: <RouteErrorPage />,
+    children: [
+      {
+        path: '/app',
+        element: <AppShell />,
+        children: [
+          { index: true, element: <Navigate to="/app/money" replace /> },
+          { path: 'money', element: <MoneyPage /> },
+          { path: 'spaces', element: <SpacesPage /> },
+          { path: 'goals', element: <GoalsPage /> },
+          { path: 'notifications', element: <NotificationsPage /> },
+          { path: 'settings', element: <SettingsPage /> },
+        ],
+      },
+    ],
+  },
+  { path: '*', element: page(<NotFoundPage />), errorElement: <RouteErrorPage /> },
+]);

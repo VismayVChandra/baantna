@@ -1,0 +1,311 @@
+{
+  "splits": [
+    {
+      "name": "lunch equal ₹400 among four friends",
+      "input": {
+        "baseAmountPaise": "40000",
+        "split": { "method": "equal", "participantIds": ["vismay", "friend-a", "friend-b", "friend-c"] },
+        "payers": [{ "userId": "vismay", "amountPaise": "40000" }]
+      },
+      "expected": {
+        "totalPaise": "40000",
+        "shares": { "friend-a": "10000", "friend-b": "10000", "friend-c": "10000", "vismay": "10000" }
+      }
+    },
+    {
+      "name": "snacks ₹70 among three (largest remainder, id order)",
+      "input": {
+        "baseAmountPaise": "7000",
+        "split": { "method": "equal", "participantIds": ["vismay", "friend-a", "friend-b"] },
+        "payers": [{ "userId": "vismay", "amountPaise": "7000" }]
+      },
+      "expected": {
+        "totalPaise": "7000",
+        "shares": { "friend-a": "2334", "friend-b": "2333", "vismay": "2333" }
+      }
+    },
+    {
+      "name": "₹100 among three (one extra paise to first id)",
+      "input": {
+        "baseAmountPaise": "10000",
+        "split": { "method": "equal", "participantIds": ["c", "a", "b"] },
+        "payers": [{ "userId": "a", "amountPaise": "10000" }]
+      },
+      "expected": { "totalPaise": "10000", "shares": { "a": "3334", "b": "3333", "c": "3333" } }
+    },
+    {
+      "name": "custom amounts 50/30/20 of ₹1000",
+      "input": {
+        "baseAmountPaise": "100000",
+        "split": {
+          "method": "custom",
+          "shares": { "vismay": "50000", "friend-a": "30000", "friend-b": "20000" }
+        },
+        "payers": [{ "userId": "vismay", "amountPaise": "100000" }]
+      },
+      "expected": {
+        "totalPaise": "100000",
+        "shares": { "friend-a": "30000", "friend-b": "20000", "vismay": "50000" }
+      }
+    },
+    {
+      "name": "percentage 50/30/20 of ₹1000",
+      "input": {
+        "baseAmountPaise": "100000",
+        "split": {
+          "method": "percentage",
+          "percentagesBp": { "vismay": 5000, "friend-a": 3000, "friend-b": 2000 }
+        },
+        "payers": [{ "userId": "vismay", "amountPaise": "100000" }]
+      },
+      "expected": {
+        "totalPaise": "100000",
+        "shares": { "friend-a": "30000", "friend-b": "20000", "vismay": "50000" }
+      }
+    },
+    {
+      "name": "percentage rounding 33.33/33.33/33.34 of ₹100.01",
+      "input": {
+        "baseAmountPaise": "10001",
+        "split": {
+          "method": "percentage",
+          "percentagesBp": { "a": 3333, "b": 3333, "c": 3334 }
+        },
+        "payers": [{ "userId": "a", "amountPaise": "10001" }]
+      },
+      "expected": { "totalPaise": "10001", "shares": { "a": "3333", "b": "3333", "c": "3335" } }
+    },
+    {
+      "name": "shares weights 2:1:1 of ₹600",
+      "input": {
+        "baseAmountPaise": "60000",
+        "split": { "method": "shares", "weights": { "a": 2, "b": 1, "c": 1 } },
+        "payers": [{ "userId": "a", "amountPaise": "60000" }]
+      },
+      "expected": { "totalPaise": "60000", "shares": { "a": "30000", "b": "15000", "c": "15000" } }
+    },
+    {
+      "name": "shares rounding 1:2:3 of ₹100",
+      "input": {
+        "baseAmountPaise": "10000",
+        "split": { "method": "shares", "weights": { "a": 1, "b": 2, "c": 3 } },
+        "payers": [{ "userId": "a", "amountPaise": "10000" }]
+      },
+      "expected": { "totalPaise": "10000", "shares": { "a": "1667", "b": "3333", "c": "5000" } }
+    },
+    {
+      "name": "multiple payers: ₹800 bill, 500 by Vismay and 300 by Friend A",
+      "input": {
+        "baseAmountPaise": "80000",
+        "split": { "method": "equal", "participantIds": ["a", "b", "c", "d"] },
+        "payers": [
+          { "userId": "a", "amountPaise": "50000" },
+          { "userId": "b", "amountPaise": "30000" }
+        ]
+      },
+      "expected": {
+        "totalPaise": "80000",
+        "shares": { "a": "20000", "b": "20000", "c": "20000", "d": "20000" }
+      }
+    },
+    {
+      "name": "single participant paid by someone else",
+      "input": {
+        "baseAmountPaise": "9000",
+        "split": { "method": "equal", "participantIds": ["friend-a"] },
+        "payers": [{ "userId": "vismay", "amountPaise": "9000" }]
+      },
+      "expected": { "totalPaise": "9000", "shares": { "friend-a": "9000" } }
+    },
+    {
+      "name": "itemized: pizza, cold coffee, fries",
+      "input": {
+        "baseAmountPaise": "50000",
+        "split": {
+          "method": "itemized",
+          "items": [
+            {
+              "name": "Pizza",
+              "amountPaise": "30000",
+              "participantIds": ["vismay", "friend-a", "friend-b", "friend-c"]
+            },
+            {
+              "name": "Cold coffee",
+              "amountPaise": "12000",
+              "participantIds": ["vismay", "friend-a"]
+            },
+            {
+              "name": "Fries",
+              "amountPaise": "8000",
+              "participantIds": ["friend-b", "friend-c"]
+            }
+          ]
+        },
+        "payers": [{ "userId": "vismay", "amountPaise": "50000" }]
+      },
+      "expected": {
+        "totalPaise": "50000",
+        "shares": {
+          "friend-a": "13500",
+          "friend-b": "11500",
+          "friend-c": "11500",
+          "vismay": "13500"
+        }
+      }
+    },
+    {
+      "name": "itemized with 5% tax allocated proportionally",
+      "input": {
+        "baseAmountPaise": "50000",
+        "split": {
+          "method": "itemized",
+          "items": [
+            {
+              "name": "Pizza",
+              "amountPaise": "30000",
+              "participantIds": ["vismay", "friend-a", "friend-b", "friend-c"]
+            },
+            {
+              "name": "Cold coffee",
+              "amountPaise": "12000",
+              "participantIds": ["vismay", "friend-a"]
+            },
+            {
+              "name": "Fries",
+              "amountPaise": "8000",
+              "participantIds": ["friend-b", "friend-c"]
+            }
+          ]
+        },
+        "charges": [
+          { "kind": "tax", "label": "GST 5%", "amountPaise": "2500", "allocation": "proportional" }
+        ],
+        "payers": [{ "userId": "vismay", "amountPaise": "52500" }]
+      },
+      "expected": {
+        "totalPaise": "52500",
+        "shares": {
+          "friend-a": "14175",
+          "friend-b": "12075",
+          "friend-c": "12075",
+          "vismay": "14175"
+        }
+      }
+    },
+    {
+      "name": "itemized with per-item percentage and shares rules",
+      "input": {
+        "baseAmountPaise": "50000",
+        "split": {
+          "method": "itemized",
+          "items": [
+            {
+              "name": "Cab",
+              "amountPaise": "30000",
+              "participantIds": ["a", "b", "c"],
+              "rule": { "method": "percentage", "percentagesBp": { "a": 5000, "b": 3000, "c": 2000 } }
+            },
+            {
+              "name": "Water sports",
+              "amountPaise": "20000",
+              "participantIds": ["a", "b"],
+              "rule": { "method": "shares", "weights": { "a": 1, "b": 3 } }
+            }
+          ]
+        },
+        "payers": [{ "userId": "a", "amountPaise": "50000" }]
+      },
+      "expected": { "totalPaise": "50000", "shares": { "a": "20000", "b": "24000", "c": "6000" } }
+    },
+    {
+      "name": "equal split with equal discount",
+      "input": {
+        "baseAmountPaise": "40000",
+        "split": { "method": "equal", "participantIds": ["a", "b", "c", "d"] },
+        "charges": [{ "kind": "discount", "label": "Coupon", "amountPaise": "-4000", "allocation": "equal" }],
+        "payers": [{ "userId": "a", "amountPaise": "36000" }]
+      },
+      "expected": {
+        "totalPaise": "36000",
+        "shares": { "a": "9000", "b": "9000", "c": "9000", "d": "9000" }
+      }
+    },
+    {
+      "name": "discount proportional to base with rounding (₹100 split 3, ₹10 off)",
+      "input": {
+        "baseAmountPaise": "10000",
+        "split": { "method": "equal", "participantIds": ["a", "b", "c"] },
+        "charges": [{ "kind": "discount", "amountPaise": "-1000", "allocation": "proportional" }],
+        "payers": [{ "userId": "a", "amountPaise": "9000" }]
+      },
+      "expected": { "totalPaise": "9000", "shares": { "a": "3000", "b": "3000", "c": "3000" } }
+    },
+    {
+      "name": "tip allocated as exact amounts",
+      "input": {
+        "baseAmountPaise": "40000",
+        "split": { "method": "equal", "participantIds": ["a", "b", "c", "d"] },
+        "charges": [
+          {
+            "kind": "tip",
+            "amountPaise": "2000",
+            "allocation": "exact",
+            "exactAmounts": { "a": "500", "b": "500", "c": "500", "d": "500" }
+          }
+        ],
+        "payers": [{ "userId": "a", "amountPaise": "42000" }]
+      },
+      "expected": {
+        "totalPaise": "42000",
+        "shares": { "a": "10500", "b": "10500", "c": "10500", "d": "10500" }
+      }
+    }
+  ],
+  "settlements": [
+    {
+      "name": "prompt example: Vismay +450, others owe 200/150/100",
+      "balances": { "vismay": "45000", "friend-a": "-20000", "friend-b": "-15000", "friend-c": "-10000" },
+      "expected": [
+        { "from": "friend-a", "to": "vismay", "amountPaise": "20000" },
+        { "from": "friend-b", "to": "vismay", "amountPaise": "15000" },
+        { "from": "friend-c", "to": "vismay", "amountPaise": "10000" }
+      ]
+    },
+    {
+      "name": "multi-payer ₹800 bill: V +300, A +100, B -200, C -200",
+      "balances": { "vismay": "30000", "friend-a": "10000", "friend-b": "-20000", "friend-c": "-20000" },
+      "expected": [
+        { "from": "friend-b", "to": "vismay", "amountPaise": "20000" },
+        { "from": "friend-c", "to": "friend-a", "amountPaise": "10000" },
+        { "from": "friend-c", "to": "vismay", "amountPaise": "10000" }
+      ]
+    },
+    {
+      "name": "exact-amount match closes two people in one transfer",
+      "balances": { "a": "10000", "b": "20000", "c": "-20000", "d": "-5000", "e": "-5000" },
+      "expected": [
+        { "from": "c", "to": "b", "amountPaise": "20000" },
+        { "from": "d", "to": "a", "amountPaise": "5000" },
+        { "from": "e", "to": "a", "amountPaise": "5000" }
+      ]
+    },
+    {
+      "name": "one debtor pays two creditors",
+      "balances": { "a": "10000", "b": "5000", "c": "-15000" },
+      "expected": [
+        { "from": "c", "to": "a", "amountPaise": "10000" },
+        { "from": "c", "to": "b", "amountPaise": "5000" }
+      ]
+    },
+    {
+      "name": "everyone settled",
+      "balances": { "a": "0", "b": "0" },
+      "expected": []
+    },
+    {
+      "name": "single settlement",
+      "balances": { "a": "10000", "b": "-10000", "c": "0" },
+      "expected": [{ "from": "b", "to": "a", "amountPaise": "10000" }]
+    }
+  ]
+}
