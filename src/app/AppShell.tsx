@@ -8,7 +8,7 @@ import { Sheet } from '../components/ui/Sheet';
 import { Skeleton } from '../components/ui/Skeleton';
 import { ThemeToggle } from '../components/ui/ThemeToggle';
 import { NotificationBell } from '../features/notifications/NotificationBell';
-import { useUnreadCount } from '../features/notifications/queries';
+import { useNotificationsRealtime, useUnreadCount } from '../features/notifications/queries';
 import { friendlyError } from '../lib/errors';
 import { cn } from '../lib/utils';
 import { useAuth } from './auth-context';
@@ -55,6 +55,8 @@ export default function AppShell() {
   const isFirstRender = useRef(true);
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const closeQuickAdd = useCallback(() => setQuickAddOpen(false), []);
+  const { user } = useAuth();
+  useNotificationsRealtime(user?.id);
 
   // Move focus to the content and announce the new screen after client-side navigation.
   useEffect(() => {

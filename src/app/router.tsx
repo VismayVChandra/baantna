@@ -18,6 +18,10 @@ const SpacesListPage = lazy(() => import('../features/spaces/SpacesListPage'));
 const CreateSpacePage = lazy(() => import('../features/spaces/CreateSpacePage'));
 const SpaceOverviewPage = lazy(() => import('../features/spaces/SpaceOverviewPage'));
 const SpaceSettingsPage = lazy(() => import('../features/spaces/SpaceSettingsPage'));
+const NewExpensePage = lazy(() => import('../features/expenses/NewExpensePage'));
+const ExpenseDetailPage = lazy(() => import('../features/expenses/ExpenseDetailPage'));
+const BalancesPage = lazy(() => import('../features/balances/BalancesPage'));
+const LegacySettleRedirect = lazy(() => import('../features/balances/LegacySettleRedirect'));
 const GoalsPage = lazy(() => import('../pages/app/GoalsPage'));
 const NotificationsPage = lazy(() => import('../features/notifications/NotificationsPage'));
 const SettingsPage = lazy(() => import('../features/settings/SettingsPage'));
@@ -60,6 +64,10 @@ export const router = createBrowserRouter([
           { path: 'spaces/new', element: <CreateSpacePage /> },
           { path: 'spaces/:spaceId', element: <SpaceOverviewPage /> },
           { path: 'spaces/:spaceId/settings', element: <SpaceSettingsPage /> },
+          { path: 'spaces/:spaceId/balances', element: <BalancesPage /> },
+          { path: 'spaces/:spaceId/settle', element: <LegacySettleRedirect /> },
+          { path: 'spaces/:spaceId/expenses/new', element: <NewExpensePage /> },
+          { path: 'spaces/:spaceId/expenses/:expenseId', element: <ExpenseDetailPage /> },
           { path: 'goals', element: <GoalsPage /> },
           { path: 'notifications', element: <NotificationsPage /> },
           { path: 'settings', element: <SettingsPage /> },

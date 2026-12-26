@@ -3,7 +3,9 @@ import {
   ArrowLeft,
   Clock,
   Plane,
+  Plus,
   Receipt,
+  Scale,
   UserPlus,
   Users,
   Wallet,
@@ -20,10 +22,12 @@ import { buttonVariants } from '../../components/ui/button-variants';
 import { friendlyError } from '../../lib/errors';
 import { formatPaise } from '../../lib/finance/money';
 import { cn } from '../../lib/utils';
+import { ExpenseFeed } from '../expenses/components/ExpenseFeed';
+import { ExpenseSheet } from '../expenses/components/ExpenseSheet';
 import { MembersCard } from './components/MembersCard';
 import { InviteSheet } from './components/InviteSheet';
 import { formatRelativeTime, formatTripDateRange } from './format';
-import { useSpace } from './queries';
+import { useSpace, useSpaceMembers } from './queries';
 import { spaceTypeMeta } from './spaceMeta';
 
 const BACK_LINK_CLASS =
@@ -33,7 +37,9 @@ export default function SpaceOverviewPage() {
   const { spaceId } = useParams<{ spaceId: string }>();
   const { user } = useAuth();
   const spaceQuery = useSpace(spaceId, user?.id);
+  const membersQuery = useSpaceMembers(spaceId);
   const [inviteOpen, setInviteOpen] = useState(false);
+  const [addOpen, setAddOpen] = useState(false);
 
   if (!user) return null;
 
@@ -86,6 +92,7 @@ export default function SpaceOverviewPage() {
   }
 
   const { space, summary, trip, myRole } = detail;
+  const members = membersQuery.data ?? [];
 
   if (!myRole) {
     return (
@@ -145,12 +152,25 @@ export default function SpaceOverviewPage() {
         description={space.description ?? meta.hint}
         actions={
           <>
+            {!isArchived && (
+              <Button onClick={() => setAddOpen(true)}>
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                Add expense
+              </Button>
+            )}
             {isManager && !isArchived && (
-              <Button onClick={() => setInviteOpen(true)}>
+              <Button variant="secondary" onClick={() => setInviteOpen(true)}>
                 <UserPlus className="h-4 w-4" aria-hidden="true" />
                 Invite people
               </Button>
             )}
+            <Link
+              to={`/app/spaces/${space.id}/balances`}
+              className={buttonVariants({ variant: 'secondary' })}
+            >
+              <Scale className="h-4 w-4" aria-hidden="true" />
+              Balances
+            </Link>
             <Link
               to={`/app/spaces/${space.id}/settings`}
               className={buttonVariants({ variant: 'secondary' })}
@@ -251,23 +271,15 @@ export default function SpaceOverviewPage() {
           </Card>
         )}
 
-        <Card>
-          <CardContent className="flex items-start gap-3.5">
-            <span
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-primary-soft text-primary-strong"
-              aria-hidden="true"
-            >
-              <Receipt className="h-5 w-5" />
-            </span>
-            <div className="min-w-0">
-              <h2 className="text-base font-bold text-ink">Expenses and settle-up are next</h2>
-              <p className="mt-1 text-sm leading-relaxed text-ink-muted">
-                The shared expense feed, split editor, balances and confirm-to-settle flow arrive in the
-                next build step. Invite your people now so everyone&apos;s ready when it lands.
-              </p>
-            </div>
-          </CardContent>
-        </Card>
+        <ExpenseFeed
+          spaceId={space.id}
+          currency={space.currency}
+          members={members}
+          currentUserId={user.id}
+          archived={isArchived}
+          canAdd={!isArchived}
+          onAdd={() => setAddOpen(true)}
+        />
 
         <MembersCard
           spaceId={space.id}
@@ -277,6 +289,18 @@ export default function SpaceOverviewPage() {
           manage={false}
         />
       </div>
+
+      {!isArchived && (
+        <ExpenseSheet
+          open={addOpen}
+          onClose={() => setAddOpen(false)}
+          spaceId={space.id}
+          spaceName={space.name}
+          currency={space.currency}
+          members={members}
+          currentUserId={user.id}
+        />
+      )}
 
       {isManager && (
         <InviteSheet

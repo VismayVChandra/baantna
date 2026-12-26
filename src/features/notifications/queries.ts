@@ -1,4 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useId } from 'react';
+import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
 import type { NotificationRow } from '../../types/domain';
 
@@ -97,4 +99,69 @@ export function useMarkNotificationRead(userId: string | undefined) {
       void queryClient.invalidateQueries({ queryKey: notificationKeys.list(userId) });
     },
   });
+}
+
+let notificationChannelSequence = 0;
+
+/**
+ * Realtime invalidation for the signed-in user's notifications. Mounted once
+ * in the app shell so both the bell badge and the notification centre refresh.
+ * New notifications also raise a quiet toast so the user notices them anywhere.
+ */
+export function useNotificationsRealtime(userId: string | undefined) {
+  const queryClient = useQueryClient();
+  const instanceId = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+
+  useEffect(() => {
+    if (!userId || !supabase) return;
+    const client = supabase;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    const invalidate = () => {
+      void queryClient.invalidateQueries({ queryKey: notificationKeys.all(userId) });
+    };
+    const schedule = () => {
+      if (timer !== undefined) clearTimeout(timer);
+      timer = setTimeout(() => {
+        timer = undefined;
+        invalidate();
+      }, 300);
+    };
+
+    const topic = `notifications:${userId}:${instanceId}:${++notificationChannelSequence}`;
+    const filter = `user_id=eq.${userId}`;
+    const channel = client
+      .channel(topic)
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'notifications', filter },
+        (payload) => {
+          const row = (payload.new ?? {}) as Partial<NotificationRow>;
+          if (typeof row.title === 'string' && row.title.trim() !== '') {
+            toast(row.title, {
+              description: typeof row.body === 'string' && row.body.trim() ? row.body : undefined,
+            });
+          }
+          schedule();
+        },
+      )
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'notifications', filter },
+        schedule,
+      )
+      .on(
+        'postgres_changes',
+        { event: 'DELETE', schema: 'public', table: 'notifications', filter },
+        schedule,
+      )
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED') invalidate();
+      });
+
+    return () => {
+      if (timer !== undefined) clearTimeout(timer);
+      void client.removeChannel(channel);
+    };
+  }, [userId, queryClient, instanceId]);
 }

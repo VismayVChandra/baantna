@@ -1,4 +1,4 @@
-import { format, formatDistanceToNowStrict, isValid, parseISO } from 'date-fns';
+import { format, formatDistanceStrict, formatDistanceToNowStrict, isValid, parseISO } from 'date-fns';
 
 /** "30 Dec 2026" from a SQL date ("2026-12-30"). Returns '' for empty/invalid input. */
 export function formatTripDate(value: string | null | undefined): string {
@@ -39,5 +39,5 @@ export function describeInviteExpiry(expiresAt: string, now: number = Date.now()
   const time = parseISO(expiresAt).getTime();
   if (!Number.isFinite(time)) return '';
   if (time <= now) return 'Expired';
-  return `Expires ${formatDistanceToNowStrict(time, { addSuffix: true })}`;
+  return `Expires ${formatDistanceStrict(time, now, { addSuffix: true })}`;
 }
