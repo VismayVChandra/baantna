@@ -15,7 +15,8 @@ type TargetLike = Pick<
 
 /**
  * Where tapping a notification should take the user, or null when there is
- * nowhere useful to go. Goals/wishlist/challenges share the Goals hub for now.
+ * nowhere useful to go. Goal events open that goal; wishlist and challenges
+ * share the Goals hub.
  */
 export function notificationTarget(item: TargetLike): string | null {
   const data = item.data ?? {};
@@ -33,11 +34,12 @@ export function notificationTarget(item: TargetLike): string | null {
   if (spaceId && (item.type.startsWith('space.') || item.type.startsWith('member.'))) {
     return `/app/spaces/${spaceId}`;
   }
-  if (
-    item.type.startsWith('goal.') ||
-    item.type.startsWith('wishlist.') ||
-    item.type.startsWith('challenge.')
-  ) {
+  if (item.type.startsWith('goal.')) {
+    const goalId =
+      textField(data, 'goal_id') ?? (item.entity_type === 'goal' ? item.entity_id : null);
+    return goalId ? `/app/goals/${goalId}` : '/app/goals';
+  }
+  if (item.type.startsWith('wishlist.') || item.type.startsWith('challenge.')) {
     return '/app/goals';
   }
   if (spaceId) return `/app/spaces/${spaceId}`;

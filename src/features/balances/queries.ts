@@ -25,6 +25,8 @@ const CONFIRMATION_COLUMNS = 'id, settlement_id, user_id, action, comment, creat
 function invalidateBalances(queryClient: ReturnType<typeof useQueryClient>, spaceId: string) {
   void queryClient.invalidateQueries({ queryKey: spaceKeys.detail(spaceId) });
   void queryClient.invalidateQueries({ queryKey: spaceKeys.all });
+  // Confirmed settlements move the wallet and receivable/payable nets on My Money.
+  void queryClient.invalidateQueries({ queryKey: ['money'] });
 }
 
 /**
@@ -93,6 +95,7 @@ export function useSpaceSettlementsRealtime(spaceId: string | undefined) {
     const invalidate = () => {
       void queryClient.invalidateQueries({ queryKey: spaceKeys.detail(spaceId) });
       void queryClient.invalidateQueries({ queryKey: spaceKeys.all });
+      void queryClient.invalidateQueries({ queryKey: ['money'] });
     };
     const schedule = () => {
       if (timer !== undefined) clearTimeout(timer);

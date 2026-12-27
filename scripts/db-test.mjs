@@ -608,10 +608,15 @@ await test('goals: wallet sufficiency, completion, withdrawal reopens, archive/d
   eq(c1b.idempotent_replay, true, 'goal contribution idempotent');
   eq(c1b.contribution_id, c1.contribution_id);
   eq(c1.balance_paise, 40000);
+  const m1 = await sel(V, "select (data->>'percent')::int as pct from public.notifications where type = 'goal.milestone' and data->>'goal_id' = $1 order by 1", [g.id]);
+  eq(m1.length, 1, 'crossing 25% creates one milestone notification (replay does not duplicate)');
+  eq(m1[0].pct, 25, 'milestone percent is 25');
   // push to target: 60000 more → 100000 → completed
   const c2 = await rpc(V, 'public.contribute_to_goal($1::uuid, $2::bigint)', [g.id, '60000']);
   eq(c2.balance_paise, 100000);
   eq(c2.status, 'completed');
+  const milestones = await sel(V, "select (data->>'percent')::int as pct from public.notifications where type = 'goal.milestone' and data->>'goal_id' = $1 order by 1", [g.id]);
+  eq(milestones.map((r) => r.pct).join(','), '25,50,75', 'all crossed non-final milestones notified once');
   const notif = await sel(V, "select count(*)::int as c from public.notifications where type = 'goal.completed'");
   eq(notif[0].c, 1, 'completion notification materialised');
 

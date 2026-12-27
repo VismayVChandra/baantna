@@ -13,7 +13,10 @@ const ForgotPasswordPage = lazy(() => import('../features/auth/ForgotPasswordPag
 const ResetPasswordPage = lazy(() => import('../features/auth/ResetPasswordPage'));
 const CallbackPage = lazy(() => import('../features/auth/CallbackPage'));
 const JoinPage = lazy(() => import('../pages/JoinPage'));
-const MoneyPage = lazy(() => import('../pages/app/MoneyPage'));
+const MoneyDashboardPage = lazy(() => import('../features/money/MoneyDashboardPage'));
+const TransactionsPage = lazy(() => import('../features/money/TransactionsPage'));
+const TransactionFormPage = lazy(() => import('../features/money/TransactionFormPage'));
+const CategoriesPage = lazy(() => import('../features/money/CategoriesPage'));
 const SpacesListPage = lazy(() => import('../features/spaces/SpacesListPage'));
 const CreateSpacePage = lazy(() => import('../features/spaces/CreateSpacePage'));
 const SpaceOverviewPage = lazy(() => import('../features/spaces/SpaceOverviewPage'));
@@ -23,7 +26,9 @@ const ExpenseDetailPage = lazy(() => import('../features/expenses/ExpenseDetailP
 const BalancesPage = lazy(() => import('../features/balances/BalancesPage'));
 const TripSummaryPage = lazy(() => import('../features/trips/TripSummaryPage'));
 const LegacySettleRedirect = lazy(() => import('../features/balances/LegacySettleRedirect'));
-const GoalsPage = lazy(() => import('../pages/app/GoalsPage'));
+const GoalsListPage = lazy(() => import('../features/goals/GoalsListPage'));
+const GoalFormPage = lazy(() => import('../features/goals/GoalFormPage'));
+const GoalDetailPage = lazy(() => import('../features/goals/GoalDetailPage'));
 const NotificationsPage = lazy(() => import('../features/notifications/NotificationsPage'));
 const SettingsPage = lazy(() => import('../features/settings/SettingsPage'));
 const NotFoundPage = lazy(() => import('../pages/NotFoundPage'));
@@ -60,7 +65,11 @@ export const router = createBrowserRouter([
         element: <AppShell />,
         children: [
           { index: true, element: <Navigate to="/app/money" replace /> },
-          { path: 'money', element: <MoneyPage /> },
+          { path: 'money', element: <MoneyDashboardPage /> },
+          { path: 'money/transactions', element: <TransactionsPage /> },
+          { path: 'money/transactions/new', element: <TransactionFormPage /> },
+          { path: 'money/transactions/:id/edit', element: <TransactionFormPage /> },
+          { path: 'money/categories', element: <CategoriesPage /> },
           { path: 'spaces', element: <SpacesListPage /> },
           { path: 'spaces/new', element: <CreateSpacePage /> },
           { path: 'spaces/:spaceId', element: <SpaceOverviewPage /> },
@@ -70,7 +79,10 @@ export const router = createBrowserRouter([
           { path: 'spaces/:spaceId/settle', element: <LegacySettleRedirect /> },
           { path: 'spaces/:spaceId/expenses/new', element: <NewExpensePage /> },
           { path: 'spaces/:spaceId/expenses/:expenseId', element: <ExpenseDetailPage /> },
-          { path: 'goals', element: <GoalsPage /> },
+          { path: 'goals', element: <GoalsListPage /> },
+          { path: 'goals/new', element: <GoalFormPage /> },
+          { path: 'goals/:goalId', element: <GoalDetailPage /> },
+          { path: 'goals/:goalId/edit', element: <GoalFormPage /> },
           { path: 'notifications', element: <NotificationsPage /> },
           { path: 'settings', element: <SettingsPage /> },
         ],

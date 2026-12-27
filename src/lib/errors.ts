@@ -105,8 +105,8 @@ const RPC_MESSAGES: Record<string, string> = {
   participant_mismatch: 'Every person in the split needs a value.',
   sum_mismatch: 'The amounts must add up to the total.',
   participant_not_member: 'Someone in this expense is not a member of this space.',
-  invalid_idempotency_key: 'We could not save this expense safely. Please try again.',
-  invalid_payload: 'Those expense details did not look right. Please try again.',
+  invalid_idempotency_key: 'We could not save this safely. Please try again.',
+  invalid_payload: 'Those details did not look right. Please try again.',
   invalid_space_id: 'That space could not be found.',
   required: 'Fill in the required details and try again.',
   invalid: 'One of the details was not valid. Please check and try again.',
@@ -140,6 +140,22 @@ const RPC_MESSAGES: Record<string, string> = {
   target_below_saved: 'The target cannot be less than what is already saved.',
   invalid_amount: 'Enter an amount greater than zero.',
   amount_too_large: 'That amount is larger than we can safely record.',
+
+  invalid_type: 'Pick income, expense or refund.',
+  invalid_tag: 'Pick a valid tag for this expense.',
+  transaction_not_found: 'That transaction could not be found.',
+  category_not_found: 'That category could not be found.',
+  category_exists: 'You already have a category with that name.',
+  invalid_color: 'Pick a valid colour for the category.',
+  invalid_kind: 'Pick expense or income for the category.',
+  invalid_name: 'Give the category a name of 1 to 40 characters.',
+  refund_reference_required: 'Choose the expense being refunded.',
+  invalid_refund_reference: 'That refund must point to one of your expenses.',
+  refund_reference_immutable: 'A refund always points to the same original expense.',
+  invalid_goal_name: 'Give the goal a name of 1 to 80 characters.',
+  invalid_target: 'Enter a target amount greater than zero.',
+  invalid_cover_url: 'Cover image links must be secure https:// URLs under 500 characters.',
+
   invalid_expense: 'That expense does not look valid.',
   unknown_error: 'Something went wrong. Please try again.',
 };
@@ -179,6 +195,14 @@ export function hasAuthCode(error: unknown, code: string): boolean {
   const err = error as DbErrorLike;
   if (err.code === code) return true;
   return typeof err.message === 'string' && err.message.toLowerCase().includes(code.replace(/_/g, ' '));
+}
+
+/** The RPC error code token (text before any ": detail") for a thrown Supabase error. */
+export function rpcErrorCode(error: unknown): string {
+  if (!error) return '';
+  if (typeof error === 'string') return error.split(':')[0]?.trim() ?? '';
+  const raw = typeof (error as DbErrorLike).message === 'string' ? (error as DbErrorLike).message! : '';
+  return raw.split(':')[0]?.trim() ?? '';
 }
 
 /** Extract the readable message from an RPC or Supabase Auth error. */

@@ -40,6 +40,7 @@ function invalidateExpenseScope(queryClient: QueryClient, spaceId: string, expen
   void queryClient.invalidateQueries({ queryKey: ['space', spaceId] });
   void queryClient.invalidateQueries({ queryKey: spaceKeys.all });
   void queryClient.invalidateQueries({ queryKey: expenseKeys.detailPrefix });
+  void queryClient.invalidateQueries({ queryKey: ['money'] });
   if (expenseId) void queryClient.invalidateQueries({ queryKey: expenseKeys.detail(expenseId) });
 }
 
@@ -260,6 +261,8 @@ export function useSpaceExpensesRealtime(spaceId: string | undefined) {
       void queryClient.invalidateQueries({ queryKey: ['space', spaceId] });
       void queryClient.invalidateQueries({ queryKey: spaceKeys.all });
       void queryClient.invalidateQueries({ queryKey: expenseKeys.detailPrefix });
+      // Shared-expense own shares move personal consumption and space nets on My Money.
+      void queryClient.invalidateQueries({ queryKey: ['money'] });
     };
     const schedule = () => {
       if (timer !== undefined) clearTimeout(timer);

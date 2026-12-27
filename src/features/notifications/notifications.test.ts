@@ -69,8 +69,33 @@ describe('notificationTarget', () => {
     ).toBe('/app/spaces/s1');
   });
 
-  it('links personal goal, wishlist and challenge events to Goals', () => {
-    for (const type of ['goal.completed', 'wishlist.ready', 'challenge.completed']) {
+  it('links goal events to the goal detail and wishlist/challenge events to Goals', () => {
+    expect(
+      notificationTarget(
+        notification({
+          type: 'goal.completed',
+          entity_type: 'goal',
+          entity_id: 'g1',
+          data: { goal_id: 'g1' },
+        }),
+      ),
+    ).toBe('/app/goals/g1');
+    expect(
+      notificationTarget(
+        notification({
+          type: 'goal.completed',
+          entity_type: 'goal',
+          entity_id: 'g2',
+          data: {},
+        }),
+      ),
+    ).toBe('/app/goals/g2');
+    expect(
+      notificationTarget(
+        notification({ type: 'goal.completed', entity_type: null, entity_id: null, data: {} }),
+      ),
+    ).toBe('/app/goals');
+    for (const type of ['wishlist.ready', 'challenge.completed']) {
       expect(notificationTarget(notification({ type, entity_type: null, entity_id: null }))).toBe(
         '/app/goals',
       );

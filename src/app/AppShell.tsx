@@ -1,45 +1,68 @@
-import { ArrowDownLeft, LogOut, Plus, Receipt, Users, PiggyBank } from 'lucide-react';
+import {
+  ArrowDownLeft,
+  ArrowLeft,
+  ChevronRight,
+  LogOut,
+  PiggyBank,
+  Plus,
+  Receipt,
+  Users,
+} from 'lucide-react';
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Avatar } from '../components/ui/Avatar';
+import { Button } from '../components/ui/Button';
 import { Logo } from '../components/ui/Logo';
 import { Sheet } from '../components/ui/Sheet';
 import { Skeleton } from '../components/ui/Skeleton';
 import { ThemeToggle } from '../components/ui/ThemeToggle';
+import { useGoals } from '../features/goals/queries';
+import { toPaise } from '../features/money/format';
 import { NotificationBell } from '../features/notifications/NotificationBell';
 import { useNotificationsRealtime, useUnreadCount } from '../features/notifications/queries';
+import { useSpaces } from '../features/spaces/queries';
 import { friendlyError } from '../lib/errors';
+import { formatPaise } from '../lib/finance/money';
 import { cn } from '../lib/utils';
 import { useAuth } from './auth-context';
 import { ALL_NAV, PRIMARY_NAV, SECONDARY_NAV, type NavItem } from './nav';
 
-const QUICK_ACTIONS = [
+type QuickActionKey = 'personal-expense' | 'income' | 'shared-expense' | 'goal';
+type QuickAddMode = 'menu' | 'spaces' | 'goals';
+
+const QUICK_ACTIONS: Array<{
+  key: QuickActionKey;
+  label: string;
+  hint: string;
+  icon: typeof Receipt;
+  tile: string;
+}> = [
   {
+    key: 'personal-expense',
     label: 'Add personal expense',
     hint: 'A chai, a cab, a bill — from your wallet',
-    area: 'My Money',
     icon: Receipt,
     tile: 'bg-primary-soft text-primary-strong',
   },
   {
+    key: 'income',
     label: 'Add income',
     hint: 'Salary, pocket money or money received',
-    area: 'My Money',
     icon: ArrowDownLeft,
     tile: 'bg-success-soft text-success-ink',
   },
   {
+    key: 'shared-expense',
     label: 'Add shared expense',
     hint: 'Split a bill with a space',
-    area: 'Shared Spaces',
     icon: Users,
     tile: 'bg-teal-soft text-link',
   },
   {
+    key: 'goal',
     label: 'Put money in a goal',
     hint: 'Move part of your balance toward a goal',
-    area: 'Goals',
     icon: PiggyBank,
     tile: 'bg-warning-soft text-warning-ink',
   },
@@ -51,10 +74,19 @@ const SKIP_LINK =
 /** Protected application shell: desktop sidebar, mobile header + bottom tabs, quick-add sheet. */
 export default function AppShell() {
   const location = useLocation();
+  const navigate = useNavigate();
   const mainRef = useRef<HTMLElement>(null);
   const isFirstRender = useRef(true);
   const [quickAddOpen, setQuickAddOpen] = useState(false);
-  const closeQuickAdd = useCallback(() => setQuickAddOpen(false), []);
+  const [quickAddMode, setQuickAddMode] = useState<QuickAddMode>('menu');
+  const closeQuickAdd = useCallback(() => {
+    setQuickAddOpen(false);
+    setQuickAddMode('menu');
+  }, []);
+  const openQuickAdd = useCallback(() => {
+    setQuickAddMode('menu');
+    setQuickAddOpen(true);
+  }, []);
   const { user } = useAuth();
   useNotificationsRealtime(user?.id);
 
@@ -72,11 +104,22 @@ export default function AppShell() {
     (item) => location.pathname === item.to || location.pathname.startsWith(`${item.to}/`),
   );
 
-  const handleQuickAction = (label: string, area: string) => {
-    closeQuickAdd();
-    toast.info(`${label} is coming next`, {
-      description: `${area} screens arrive in the next phase — the ledger behind them is already live.`,
-    });
+  const handleQuickAction = (key: QuickActionKey) => {
+    if (key === 'personal-expense') {
+      closeQuickAdd();
+      navigate('/app/money/transactions/new?type=expense');
+      return;
+    }
+    if (key === 'income') {
+      closeQuickAdd();
+      navigate('/app/money/transactions/new?type=income');
+      return;
+    }
+    if (key === 'shared-expense') {
+      setQuickAddMode('spaces');
+      return;
+    }
+    setQuickAddMode('goals');
   };
 
   return (
@@ -104,10 +147,12 @@ export default function AppShell() {
         </main>
       </div>
 
-      <BottomNav onAdd={() => setQuickAddOpen(true)} />
+      <BottomNav onAdd={openQuickAdd} />
 
       <QuickAddSheet
         open={quickAddOpen}
+        mode={quickAddMode}
+        onModeChange={setQuickAddMode}
         onClose={closeQuickAdd}
         onPick={handleQuickAction}
       />
@@ -312,48 +357,274 @@ function BottomNav({ onAdd }: { onAdd: () => void }) {
   );
 }
 
+const QUICK_SHEET_META: Record<QuickAddMode, { title: string; description: string }> = {
+  menu: {
+    title: 'Add something',
+    description: 'What would you like to record?',
+  },
+  spaces: {
+    title: 'Choose a space',
+    description: 'Pick the shared space this expense belongs to.',
+  },
+  goals: {
+    title: 'Choose a goal',
+    description: 'Pick a goal to move money into from your available balance.',
+  },
+};
+
+const PICKER_ITEM_CLASS =
+  'flex w-full items-center gap-3.5 rounded-md border border-border bg-surface-2/60 px-3.5 py-3 text-left transition-colors hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-teal';
+
 function QuickAddSheet({
   open,
+  mode,
+  onModeChange,
   onClose,
   onPick,
 }: {
   open: boolean;
+  mode: QuickAddMode;
+  onModeChange: (mode: QuickAddMode) => void;
   onClose: () => void;
-  onPick: (label: string, area: string) => void;
+  onPick: (key: QuickActionKey) => void;
+}) {
+  const meta = QUICK_SHEET_META[mode];
+
+  return (
+    <Sheet open={open} onClose={onClose} title={meta.title} description={meta.description}>
+      {mode === 'menu' ? (
+        <>
+          <ul className="mt-1 space-y-2">
+            {QUICK_ACTIONS.map((action) => (
+              <li key={action.key}>
+                <button
+                  type="button"
+                  onClick={() => onPick(action.key)}
+                  className={PICKER_ITEM_CLASS}
+                >
+                  <span
+                    className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-md ${action.tile}`}
+                  >
+                    <action.icon className="h-5 w-5" aria-hidden="true" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[15px] font-semibold text-ink">
+                      {action.label}
+                    </span>
+                    <span className="block text-xs text-ink-muted">{action.hint}</span>
+                  </span>
+                  <ChevronRight className="h-5 w-5 shrink-0 text-ink-muted" aria-hidden="true" />
+                </button>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-4 text-xs leading-relaxed text-ink-muted">
+            Personal entries go straight into your ledger. Shared expenses split across the space
+            you pick, and goal contributions stay yours.
+          </p>
+        </>
+      ) : (
+        <>
+          <button
+            type="button"
+            autoFocus
+            onClick={() => onModeChange('menu')}
+            className="-ml-1.5 mb-3 inline-flex h-10 items-center gap-1.5 rounded-md px-2 text-sm font-semibold text-ink-muted transition-colors hover:bg-surface-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-teal"
+          >
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+            Back
+          </button>
+          {mode === 'spaces' ? <SpacePicker onClose={onClose} /> : <GoalPicker onClose={onClose} />}
+        </>
+      )}
+    </Sheet>
+  );
+}
+
+function PickerSkeleton() {
+  return (
+    <div aria-hidden="true">
+      <span role="status" className="sr-only">
+        Loading options…
+      </span>
+      <div className="space-y-2">
+        {Array.from({ length: 3 }, (_, index) => (
+          <Skeleton key={index} className="h-16 rounded-md" />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function PickerMessage({
+  message,
+  actionLabel,
+  onAction,
+}: {
+  message: string;
+  actionLabel: string;
+  onAction: () => void;
 }) {
   return (
-    <Sheet
-      open={open}
-      onClose={onClose}
-      title="Add something"
-      description="What would you like to record?"
-    >
-      <ul className="mt-1 space-y-2">
-        {QUICK_ACTIONS.map((action) => (
-          <li key={action.label}>
+    <div className="rounded-md border border-dashed border-border bg-surface-2/40 px-4 py-5 text-center">
+      <p className="text-sm leading-relaxed text-ink-muted">{message}</p>
+      <Button variant="secondary" size="sm" className="mt-3" onClick={onAction}>
+        {actionLabel}
+      </Button>
+    </div>
+  );
+}
+
+/** Picks one of the user's active shared spaces and opens its add-expense screen. */
+function SpacePicker({ onClose }: { onClose: () => void }) {
+  const { user } = useAuth();
+  const navigate = useNavigate();
+  const spacesQuery = useSpaces(user?.id);
+  const spaces = (spacesQuery.data ?? []).filter((item) => item.space.status === 'active');
+
+  if (spacesQuery.isLoading) return <PickerSkeleton />;
+
+  if (spacesQuery.isError) {
+    return (
+      <div
+        role="alert"
+        className="flex flex-col items-center gap-3 rounded-md border border-danger/25 bg-danger-soft px-4 py-5 text-center"
+      >
+        <p className="text-sm text-danger-ink">{friendlyError(spacesQuery.error)}</p>
+        <Button variant="secondary" size="sm" onClick={() => void spacesQuery.refetch()}>
+          Try again
+        </Button>
+      </div>
+    );
+  }
+
+  if (spaces.length === 0) {
+    return (
+      <PickerMessage
+        message="No active shared spaces yet. Create one to split bills with friends, a flat or a trip."
+        actionLabel="Create a space"
+        onAction={() => {
+          onClose();
+          navigate('/app/spaces/new');
+        }}
+      />
+    );
+  }
+
+  return (
+    <ul className="space-y-2">
+      {spaces.map((item) => {
+        const count = item.summary?.active_member_count ?? 0;
+        return (
+          <li key={item.space.id}>
             <button
               type="button"
-              onClick={() => onPick(action.label, action.area)}
-              className="flex w-full items-center gap-3.5 rounded-md border border-border bg-surface-2/60 px-4 py-3.5 text-left transition-colors hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-teal"
+              onClick={() => {
+                onClose();
+                navigate(`/app/spaces/${item.space.id}/expenses/new`);
+              }}
+              className={PICKER_ITEM_CLASS}
             >
-              <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-md ${action.tile}`}>
-                <action.icon className="h-5 w-5" aria-hidden="true" />
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-teal-soft text-link">
+                <Users className="h-5 w-5" aria-hidden="true" />
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block text-[15px] font-semibold text-ink">{action.label}</span>
-                <span className="block text-xs text-ink-muted">{action.hint}</span>
+                <span className="block truncate text-[15px] font-semibold text-ink">
+                  {item.space.name}
+                </span>
+                <span className="block truncate text-xs text-ink-muted">
+                  {item.space.currency}
+                  {count > 0 ? ` · ${count} ${count === 1 ? 'member' : 'members'}` : ''}
+                </span>
               </span>
-              <span className="shrink-0 rounded-full bg-surface px-2.5 py-1 text-[11px] font-semibold text-ink-muted ring-1 ring-border">
-                Soon
+              <ChevronRight className="h-5 w-5 shrink-0 text-ink-muted" aria-hidden="true" />
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** Picks an active goal and opens its detail page with the contribute sheet. */
+function GoalPicker({ onClose }: { onClose: () => void }) {
+  const { user, profile } = useAuth();
+  const navigate = useNavigate();
+  const currency = profile?.currency ?? 'INR';
+  const goalsQuery = useGoals(user?.id, currency);
+  const goals = (goalsQuery.data ?? []).filter((item) => item.goal.status === 'active');
+
+  if (goalsQuery.isLoading) return <PickerSkeleton />;
+
+  if (goalsQuery.isError) {
+    return (
+      <div
+        role="alert"
+        className="flex flex-col items-center gap-3 rounded-md border border-danger/25 bg-danger-soft px-4 py-5 text-center"
+      >
+        <p className="text-sm text-danger-ink">{friendlyError(goalsQuery.error)}</p>
+        <Button variant="secondary" size="sm" onClick={() => void goalsQuery.refetch()}>
+          Try again
+        </Button>
+      </div>
+    );
+  }
+
+  if (goals.length === 0) {
+    return (
+      <PickerMessage
+        message="No active goals to add to yet. Create a goal first, then move money into it from your available balance."
+        actionLabel="Create a goal"
+        onAction={() => {
+          onClose();
+          navigate('/app/goals/new');
+        }}
+      />
+    );
+  }
+
+  return (
+    <>
+      <ul className="space-y-2">
+        {goals.map((item) => (
+          <li key={item.goal.id}>
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                navigate(`/app/goals/${item.goal.id}?contribute=1`);
+              }}
+              className={PICKER_ITEM_CLASS}
+            >
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-warning-soft text-warning-ink">
+                <PiggyBank className="h-5 w-5" aria-hidden="true" />
               </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[15px] font-semibold text-ink">
+                  {item.goal.name}
+                </span>
+                <span className="block truncate text-xs text-ink-muted">
+                  {formatPaise(item.balancePaise, { currency })} of{' '}
+                  {formatPaise(toPaise(item.goal.target_paise), { currency })} saved
+                </span>
+              </span>
+              <ChevronRight className="h-5 w-5 shrink-0 text-ink-muted" aria-hidden="true" />
             </button>
           </li>
         ))}
       </ul>
-      <p className="mt-4 text-xs leading-relaxed text-ink-muted">
-        The ledger behind these buttons is already live and tested. These entry screens arrive in
-        the next phase.
-      </p>
-    </Sheet>
+      <Button
+        variant="secondary"
+        fullWidth
+        className="mt-3"
+        onClick={() => {
+          onClose();
+          navigate('/app/goals/new');
+        }}
+      >
+        <Plus className="h-4 w-4" aria-hidden="true" />
+        New goal
+      </Button>
+    </>
   );
 }
