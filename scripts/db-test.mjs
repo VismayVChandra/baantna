@@ -973,7 +973,230 @@ await test('roles, leaving, removing, ownership transfer, archiving', async () =
 });
 
 // ===========================================================================
-// 9. Notifications + audit
+// 9. Phase 4 — trips, covers, FX snapshots and archived read-only history
+// ===========================================================================
+await test('trip covers: URL validation on create/update, null preserves, empty clears, writer helper', async () => {
+  const createCover = 'public.create_space($1::text, $2::public.space_type, $3::text, $4::jsonb, $5::text, $6::text)';
+  const updateCover = 'public.update_space($1::uuid, null, null, false, null, null, $2::text)';
+
+  await expectFail(V, createCover, ['Bad cover', 'trip', null, JSON.stringify({}), 'INR', 'http://example.com/cover.jpg'], 'invalid_cover_image_url', 'http cover rejected');
+  await expectFail(V, createCover, ['Bad cover', 'trip', null, JSON.stringify({}), 'INR', 'javascript:alert(1)'], 'invalid_cover_image_url', 'javascript cover rejected');
+  await expectFail(V, createCover, ['Bad cover', 'trip', null, JSON.stringify({}), 'INR', `https://example.com/${'x'.repeat(500)}`], 'invalid_cover_image_url', 'overlong cover rejected');
+  eq(await scalar(V, "select count(*)::int from public.spaces where name = 'Bad cover'"), 0, 'failed create leaves no space');
+
+  const sp = await rpc(V, createCover, [
+    'Cover Trip', 'trip', 'With a cover', JSON.stringify({ destination: 'Goa' }), 'INR',
+    '  https://cdn.example.com/cover.jpg  ',
+  ]);
+  eq(sp.cover_image_url, 'https://cdn.example.com/cover.jpg');
+  eq(sp.trip_details.destination, 'Goa');
+
+  const inv = await rpc(V, 'public.create_invitation($1::uuid, 7, null, false)', [sp.id]);
+  await rpc(A, 'public.join_space($1::text)', [inv.code]);
+  await rpc(B, 'public.join_space($1::text)', [inv.code]);
+
+  await expectFail(B, updateCover, [sp.id, 'https://cdn.example.com/hack.jpg'], 'not_space_admin', 'plain member cannot change cover');
+  await expectFail(V, updateCover, [sp.id, 'http://insecure.example/x.jpg'], 'invalid_cover_image_url', 'insecure update rejected');
+  const upd = await rpc(V, updateCover, [sp.id, 'https://cdn.example.com/cover-2.webp']);
+  eq(upd.cover_image_url, 'https://cdn.example.com/cover-2.webp');
+  const kept = await rpc(V, updateCover, [sp.id, null]);
+  eq(kept.cover_image_url, 'https://cdn.example.com/cover-2.webp', 'null preserves existing cover');
+  const cleared = await rpc(V, updateCover, [sp.id, '   ']);
+  eq(cleared.cover_image_url, null, 'blank string clears cover');
+
+  // Storage helper only allows active owners/admins to write <space_id>/<object>.<ext>.
+  const objectPath = `${sp.id}/11111111-2222-4333-8444-555555555555.jpg`;
+  check(await rpc(V, 'public.is_space_cover_writer($1::text)', [objectPath]) === true, 'owner can write cover path');
+  check(await rpc(A, 'public.is_space_cover_writer($1::text)', [objectPath]) === false, 'plain member cannot write cover path');
+  await rpc(V, 'public.set_member_role($1::uuid, $2::uuid, $3::public.member_role)', [sp.id, A, 'admin']);
+  check(await rpc(A, 'public.is_space_cover_writer($1::text)', [objectPath]) === true, 'admin can write cover path');
+  check(await rpc(D, 'public.is_space_cover_writer($1::text)', [objectPath]) === false, 'outsider cannot write cover path');
+  check(await rpc(V, 'public.is_space_cover_writer($1::text)', [sp.id]) === false, 'path without object rejected');
+  check(await rpc(V, 'public.is_space_cover_writer($1::text)', [`${sp.id}/`]) === false, 'empty filename rejected');
+  check(await rpc(V, 'public.is_space_cover_writer($1::text)', [`${sp.id}/nested/x.jpg`]) === false, 'nested path rejected');
+  check(await rpc(V, 'public.is_space_cover_writer($1::text)', ['not-a-uuid/x.jpg']) === false, 'non-uuid space rejected');
+  check(await rpc(V, 'public.is_space_cover_writer($1::text)', [null]) === false, 'null path rejected');
+});
+
+await test('five-friends trip: exact shares, balances, personal expense, budget and archived read-only history', async () => {
+  const trip = await rpc(V, 'public.create_space($1::text, $2::public.space_type, $3::text, $4::jsonb, $5::text, $6::text)', [
+    'Five Friends Goa', 'trip', 'Phase 4 exit scenario',
+    JSON.stringify({ destination: 'Goa', start_date: '2027-01-10', end_date: '2027-01-15', budget_paise: 300000 }),
+    'INR', 'https://cdn.example.com/five-friends.jpg',
+  ]);
+  eq(trip.trip_details.budget_paise, 300000);
+  eq(trip.cover_image_url, 'https://cdn.example.com/five-friends.jpg');
+
+  const inv = await rpc(V, 'public.create_invitation($1::uuid, 7, null, false)', [trip.id]);
+  for (const u of [A, B, C, D]) await rpc(u, 'public.join_space($1::text)', [inv.code]);
+
+  const createExpense = (uid, title, category, amount, participants, payer) =>
+    rpc(uid, 'public.create_expense($1::jsonb)', [JSON.stringify({
+      space_id: trip.id, title, category, base_amount_paise: amount, split_method: 'equal',
+      split_config: { participants }, payers: [{ user_id: payer, amount_paise: amount }],
+    })]);
+
+  const cab = await createExpense(V, 'Cab from airport', 'transport', '50000', [V, A, B, C, D], V);
+  const breakfast = await createExpense(A, 'Breakfast', 'food', '40000', [V, A, B, C], A);
+  const waterSports = await createExpense(B, 'Water sports', 'activities', '60000', [V, C, D], B);
+  const dinner = await createExpense(C, 'Dinner', 'food', '100000', [V, A, B, C, D], C);
+  const shopping = await createExpense(D, 'Personal shopping', 'shopping', '30000', [D], D);
+  check([cab.id, breakfast.id, waterSports.id, dinner.id, shopping.id].every(Boolean), 'all five expenses created');
+
+  const personalShares = await sel(V, 'select user_id, share_paise::text as share from public.expense_participants where expense_id = $1', [shopping.id]);
+  eq(personalShares.length, 1, 'personal expense has a single participant');
+  eq(personalShares[0].user_id, D);
+  eq(toBig(personalShares[0].share), 30000, 'personal shopping share');
+
+  const totalRow = (await sel(V, "select count(*)::int as c, sum(amount_paise)::text as total from public.expenses where space_id = $1 and status = 'active'", [trip.id]))[0];
+  eq(totalRow.c, 5);
+  eq(toBig(totalRow.total), 280000, 'total group expenditure');
+
+  const shareRows = await sel(V, `select p.user_id, sum(p.share_paise)::text as consumed
+    from public.expense_participants p join public.expenses e on e.id = p.expense_id
+    where e.space_id = $1 and e.status = 'active' group by p.user_id`, [trip.id]);
+  const consumed = Object.fromEntries(shareRows.map((r) => [r.user_id, toBig(r.consumed)]));
+  eq(consumed[V], 60000); eq(consumed[A], 40000); eq(consumed[B], 40000);
+  eq(consumed[C], 60000); eq(consumed[D], 80000);
+
+  const paidRows = await sel(V, `select p.user_id, sum(p.amount_paise)::text as paid
+    from public.expense_payers p join public.expenses e on e.id = p.expense_id
+    where e.space_id = $1 and e.status = 'active' group by p.user_id`, [trip.id]);
+  const paid = Object.fromEntries(paidRows.map((r) => [r.user_id, toBig(r.paid)]));
+  eq(paid[V], 50000); eq(paid[A], 40000); eq(paid[B], 60000);
+  eq(paid[C], 100000); eq(paid[D], 30000);
+
+  let bal = await spaceBalances(V, trip.id);
+  eq(bal[V], -10000); eq(bal[A] ?? 0n, 0n); eq(bal[B], 20000);
+  eq(bal[C], 40000); eq(bal[D], -50000);
+  eq(Object.values(bal).reduce((sum, value) => sum + value, 0n), 0n, 'trip balances sum to zero');
+
+  const details = (await sel(V, 'select destination, start_date::text as start_date, end_date::text as end_date, budget_paise::text as budget from public.trip_details where space_id = $1', [trip.id]))[0];
+  eq(details.destination, 'Goa');
+  eq(details.start_date, '2027-01-10');
+  eq(details.end_date, '2027-01-15');
+  eq(toBig(details.budget), 300000);
+  // Hand calculation: 280000 / 300000 = 93.33% used (truncated to 2 decimals).
+  const utilisation = Number((toBig(totalRow.total) * 10000n) / toBig(details.budget)) / 100;
+  eq(utilisation, 93.33, 'budget utilisation matches hand calculation');
+
+  // A pending settlement is non-blocking and never moves balances; it notifies the payee.
+  const pending = await rpc(D, 'public.record_settlement($1::uuid, $2::uuid, $3::bigint)', [trip.id, B, '10000']);
+  eq(pending.status, 'pending');
+  check(pending.journal_id === null, 'pending settlement has no journal');
+  bal = await spaceBalances(V, trip.id);
+  eq(bal[D], -50000, 'pending claim does not change debtor balance');
+  eq(bal[B], 20000, 'pending claim does not change creditor balance');
+  const notified = await sel(B, "select count(*)::int as c from public.notifications where type = 'settlement.recorded' and data->>'settlement_id' = $1", [pending.id]);
+  eq(notified[0].c, 1, 'settlement notification generated for payee');
+  await rpc(D, 'public.cancel_settlement($1::uuid)', [pending.id]);
+
+  // Archive: history stays fully readable to every member, all writes are blocked.
+  await rpc(V, 'public.archive_space($1::uuid)', [trip.id]);
+  eq((await sel(D, 'select status::text as status from public.spaces where id = $1', [trip.id]))[0].status, 'archived');
+  const history = (await sel(A, "select count(*)::int as c, sum(amount_paise)::text as total from public.expenses where space_id = $1 and status = 'active'", [trip.id]))[0];
+  eq(history.c, 5, 'archived expenses remain readable');
+  eq(toBig(history.total), 280000, 'archived total remains readable');
+  const archivedBal = await spaceBalances(B, trip.id);
+  eq(archivedBal[V], -10000); eq(archivedBal[C], 40000); eq(archivedBal[D], -50000);
+  eq((await sel(D, 'select count(*)::int as c from public.trip_details where space_id = $1', [trip.id]))[0].c, 1, 'trip details still readable when archived');
+
+  await expectFail(V, 'public.create_expense($1::jsonb)', [JSON.stringify({
+    space_id: trip.id, title: 'After archive', base_amount_paise: '100', split_method: 'equal',
+    split_config: { participants: [V] }, payers: [{ user_id: V, amount_paise: '100' }],
+  })], 'space_archived');
+  await expectFail(V, 'public.update_space($1::uuid, null, null, false, null, null, $2::text)', [trip.id, null], 'space_archived');
+  await expectFail(D, 'public.record_settlement($1::uuid, $2::uuid, $3::bigint)', [trip.id, B, '100'], 'space_archived');
+});
+
+await test('FX snapshot: create/update success, half-up rounding, clearing and named validation errors', async () => {
+  const sp = await rpc(V, 'public.create_space($1::text, $2::public.space_type, $3::text, $4::jsonb, $5::text, $6::text)', [
+    'FX Trip', 'trip', null, JSON.stringify({}), 'INR', null,
+  ]);
+  const inv = await rpc(V, 'public.create_invitation($1::uuid, 7, null, false)', [sp.id]);
+  await rpc(A, 'public.join_space($1::text)', [inv.code]);
+
+  const base = {
+    space_id: sp.id, title: 'Hotel Paris', category: 'accommodation', base_amount_paise: '401000',
+    split_method: 'equal', split_config: { participants: [V, A] },
+    payers: [{ user_id: V, amount_paise: '401000' }],
+  };
+
+  const created = await rpc(V, 'public.create_expense($1::jsonb)', [JSON.stringify({
+    ...base, original_currency: 'eur', original_amount_paise: '4000', fx_rate: '100.25',
+  })]);
+  eq(created.total_paise, 401000);
+  const selectFx = async (id) => (await sel(V, `select amount_paise::text as amount, base_amount_paise::text as base,
+    original_currency, original_amount_paise::text as original_amount, fx_rate::text as fx_rate
+    from public.expenses where id = $1`, [id]))[0];
+  let row = await selectFx(created.id);
+  eq(toBig(row.amount), 401000);
+  eq(toBig(row.base), 401000);
+  eq(row.original_currency, 'EUR', 'original currency stored uppercase');
+  eq(toBig(row.original_amount), 4000);
+  eq(Number(row.fx_rate), 100.25);
+  let bal = await spaceBalances(V, sp.id);
+  eq(bal[V], 200500); eq(bal[A], -200500);
+
+  const updated = await rpc(V, 'public.update_expense($1::uuid, $2::int, $3::jsonb)', [created.id, 1, JSON.stringify({
+    ...base, base_amount_paise: '802000', payers: [{ user_id: V, amount_paise: '802000' }],
+    original_currency: 'usd', original_amount_paise: '10000', fx_rate: '80.2',
+  })]);
+  eq(updated.version, 2);
+  eq(updated.total_paise, 802000);
+  row = await selectFx(created.id);
+  eq(toBig(row.amount), 802000);
+  eq(row.original_currency, 'USD');
+  eq(toBig(row.original_amount), 10000);
+  eq(Number(row.fx_rate), 80.2);
+  bal = await spaceBalances(V, sp.id);
+  eq(bal[V], 401000); eq(bal[A], -401000);
+
+  // Updating without FX fields clears the snapshot.
+  const cleared = await rpc(V, 'public.update_expense($1::uuid, $2::int, $3::jsonb)', [created.id, 2, JSON.stringify({
+    ...base, base_amount_paise: '802000', payers: [{ user_id: V, amount_paise: '802000' }],
+  })]);
+  eq(cleared.version, 3);
+  row = await selectFx(created.id);
+  eq(row.original_currency, null);
+  eq(row.original_amount, null);
+  eq(row.fx_rate, null);
+
+  // Rounding: 1 foreign paise × 1.5 = 1.5 paise rounds up to 2; × 1.49 rounds down to 1.
+  const halfUp = await rpc(V, 'public.create_expense($1::jsonb)', [JSON.stringify({
+    space_id: sp.id, title: 'Half up', base_amount_paise: '2', split_method: 'equal',
+    split_config: { participants: [V] }, payers: [{ user_id: V, amount_paise: '2' }],
+    original_currency: 'USD', original_amount_paise: '1', fx_rate: '1.5',
+  })]);
+  eq(halfUp.total_paise, 2, 'half-up rounding 1.5 -> 2');
+  const roundedDown = await rpc(V, 'public.create_expense($1::jsonb)', [JSON.stringify({
+    space_id: sp.id, title: 'Rounded down', base_amount_paise: '1', split_method: 'equal',
+    split_config: { participants: [V] }, payers: [{ user_id: V, amount_paise: '1' }],
+    original_currency: 'USD', original_amount_paise: '1', fx_rate: '1.49',
+  })]);
+  eq(roundedDown.total_paise, 1, '1.49 rounds down to 1');
+
+  const failFx = (over, code, label) => expectFail(V, 'public.create_expense($1::jsonb)', [JSON.stringify({
+    ...base, original_currency: 'EUR', original_amount_paise: '4000', fx_rate: '100.25', ...over,
+  })], code, label);
+  const countBefore = (await exec('select count(*)::int as c from public.expenses')).rows[0].c;
+  await failFx({ original_currency: 'EU' }, 'invalid_original_currency', 'invalid currency format');
+  await failFx({ original_currency: 'INR' }, 'original_currency_same_as_space', 'same currency as space');
+  await failFx({ original_amount_paise: '0' }, 'invalid_original_amount', 'zero original amount');
+  await failFx({ original_amount_paise: '-1' }, 'invalid_original_amount', 'negative original amount');
+  await failFx({ fx_rate: '0' }, 'invalid_fx_rate', 'zero rate');
+  await failFx({ fx_rate: '-1' }, 'invalid_fx_rate', 'negative rate');
+  await failFx({ fx_rate: '1.123456789' }, 'invalid_fx_rate', 'too many rate decimals');
+  await failFx({ fx_rate: 'abc' }, 'invalid_fx_rate', 'malformed rate');
+  await failFx({ fx_rate: '100' }, 'fx_amount_mismatch', 'conversion mismatch');
+  eq((await exec('select count(*)::int as c from public.expenses')).rows[0].c, countBefore, 'FX errors leave no partial rows');
+  bal = await spaceBalances(V, sp.id);
+  eq(bal[V], 401000, 'FX errors do not move balances (Vismay)');
+  eq(bal[A], -401000, 'FX errors do not move balances (Arya)');
+});
+
+// ===========================================================================
+// 10. Notifications + audit
 // ===========================================================================
 await test('notifications: generated by RPCs, private to recipient, mark read works', async () => {
   const rows = await sel(V, 'select id, type, data from public.notifications order by created_at desc');
@@ -997,7 +1220,7 @@ await test('notifications: generated by RPCs, private to recipient, mark read wo
 });
 
 // ===========================================================================
-// 10. Global invariants
+// 11. Global invariants
 // ===========================================================================
 await test('global invariants: journals balance, space nets zero, expense shares equal totals, no orphan postings', async () => {
   const q = async (sql) => {

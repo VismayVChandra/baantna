@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { requireSupabase, supabase } from '../../lib/supabase';
+import { uploadSpaceCover } from './coverUpload';
 import type {
   InvitationInput,
   MemberRole,
@@ -164,10 +165,22 @@ export function useSpaceInvitations(spaceId: string | undefined, enabled = true)
   });
 }
 
+export interface CreateSpaceVariables {
+  input: SpaceInput;
+  /** Optional cover chosen during creation; uploaded once the new space id exists. */
+  coverFile?: File | null;
+}
+
+export interface CreateSpaceOutcome {
+  space: SpaceRow;
+  /** True when the space was created but the deferred cover upload/save failed. */
+  coverFailed: boolean;
+}
+
 export function useCreateSpace() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (input: SpaceInput): Promise<SpaceRow> => {
+    mutationFn: async ({ input, coverFile }: CreateSpaceVariables): Promise<CreateSpaceOutcome> => {
       const client = requireSupabase();
       const { data, error } = await client.rpc('create_space', {
         p_name: input.name,
@@ -175,9 +188,22 @@ export function useCreateSpace() {
         p_description: input.description,
         p_trip: input.trip,
         p_currency: input.currency,
+        p_cover_image_url: input.cover_image_url,
       });
       if (error) throw error;
-      return data as SpaceRow;
+      const space = data as SpaceRow;
+      if (!coverFile) return { space, coverFailed: false };
+      try {
+        const url = await uploadSpaceCover(space.id, coverFile);
+        const { data: updated, error: updateError } = await client.rpc('update_space', {
+          p_space_id: space.id,
+          p_cover_image_url: url,
+        });
+        if (updateError) throw updateError;
+        return { space: (updated as SpaceRow) ?? { ...space, cover_image_url: url }, coverFailed: false };
+      } catch {
+        return { space, coverFailed: true };
+      }
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: spaceKeys.all });
@@ -197,6 +223,7 @@ export function useUpdateSpace(spaceId: string) {
         p_clear_description: input.description === null,
         p_currency: input.currency,
         p_trip: input.trip,
+        p_cover_image_url: input.cover_image_url,
       });
       if (error) throw error;
       return data as SpaceRow;

@@ -6,7 +6,13 @@
  * for live previews so the review panel matches what the server will store.
  */
 import { z } from 'zod';
-import { formatPaise, parseAmountToPaise, paiseToDecimalString } from '../../lib/finance/money';
+import {
+  convertFxToPaise,
+  formatPaise,
+  parseAmountToPaise,
+  parseRateToScaled,
+  paiseToDecimalString,
+} from '../../lib/finance/money';
 import { allocate, computeExpense, type ExpenseInput, type SplitError, type SplitSpec } from '../../lib/finance/split';
 import type {
   BigIntLike,
@@ -44,6 +50,11 @@ export interface ExpenseDraft {
   percentages: Record<string, string>;
   /** Whole-number shares as typed ("2"), keyed by user id. */
   weights: Record<string, string>;
+  /** Optional FX snapshot: what was actually paid in a different currency. */
+  fxEnabled: boolean;
+  originalCurrency: string;
+  originalAmount: string;
+  fxRate: string;
 }
 
 export interface ExpenseIssue {
@@ -72,6 +83,9 @@ export const ISSUE_PATHS = {
   payer: 'payer',
   participants: 'participants',
   split: 'split',
+  originalCurrency: 'originalCurrency',
+  originalAmount: 'originalAmount',
+  fxRate: 'fxRate',
 } as const;
 
 export const customPath = (userId: string) => `custom.${userId}`;
@@ -212,6 +226,10 @@ export function newExpenseDraft(input: {
     custom: {},
     percentages: {},
     weights,
+    fxEnabled: false,
+    originalCurrency: '',
+    originalAmount: '',
+    fxRate: '',
   };
 }
 
@@ -306,6 +324,63 @@ export function evaluateExpenseDraft(
     issues.push({ path: ISSUE_PATHS.amount, message: 'Amount must be more than zero' });
   } else {
     basePaise = amountParsed.paise;
+  }
+
+  if (draft.fxEnabled) {
+    const origCurrency = draft.originalCurrency.trim().toUpperCase();
+    const currencyOk = /^[A-Z]{3}$/.test(origCurrency);
+    if (!currencyOk) {
+      issues.push({
+        path: ISSUE_PATHS.originalCurrency,
+        message: 'Use a 3-letter currency code like EUR',
+      });
+    } else if (origCurrency === ctx.currency.toUpperCase()) {
+      issues.push({
+        path: ISSUE_PATHS.originalCurrency,
+        message: 'Choose a currency different from the space currency',
+      });
+    }
+    const origParsed = parseAmountToPaise(draft.originalAmount);
+    if (!origParsed.ok) {
+      issues.push({
+        path: ISSUE_PATHS.originalAmount,
+        message:
+          origParsed.code === 'empty' ? 'Enter the original amount' : origParsed.message,
+      });
+    } else if (origParsed.paise <= 0n) {
+      issues.push({
+        path: ISSUE_PATHS.originalAmount,
+        message: 'Original amount must be more than zero',
+      });
+    }
+    const rateText = draft.fxRate.trim();
+    const ratePattern = /^[0-9]{1,10}(\.[0-9]{1,8})?$/;
+    const rateScaled = ratePattern.test(rateText) ? parseRateToScaled(rateText) : null;
+    if (!ratePattern.test(rateText) || rateScaled === null) {
+      issues.push({
+        path: ISSUE_PATHS.fxRate,
+        message: 'Enter an exchange rate like 100.25 (up to 8 decimals)',
+      });
+    } else if (rateScaled <= 0n) {
+      issues.push({
+        path: ISSUE_PATHS.fxRate,
+        message: 'Exchange rate must be more than zero',
+      });
+    } else if (
+      basePaise !== null &&
+      currencyOk &&
+      origCurrency !== ctx.currency.toUpperCase() &&
+      origParsed.ok &&
+      origParsed.paise > 0n
+    ) {
+      const converted = convertFxToPaise(origParsed.paise, rateScaled);
+      if (converted !== basePaise) {
+        issues.push({
+          path: ISSUE_PATHS.fxRate,
+          message: `At this rate it converts to ${formatPaise(converted, { currency: ctx.currency })} — match the amount above or update it`,
+        });
+      }
+    }
   }
 
   const title = draft.title.trim();
@@ -503,7 +578,31 @@ export function buildExpensePayload(
     split_method: draft.splitMethod,
     split_config: splitConfig,
     payers: [{ user_id: draft.payerId, amount_paise: amount.paise.toString() }],
+    original_currency: null,
+    original_amount_paise: null,
+    fx_rate: null,
   };
+  if (draft.fxEnabled) {
+    const currency = draft.originalCurrency.trim().toUpperCase();
+    const orig = parseAmountToPaise(draft.originalAmount);
+    const rateText = draft.fxRate.trim();
+    const rateScaled = /^[0-9]{1,10}(\.[0-9]{1,8})?$/.test(rateText)
+      ? parseRateToScaled(rateText)
+      : null;
+    if (
+      !/^[A-Z]{3}$/.test(currency) ||
+      !orig.ok ||
+      orig.paise <= 0n ||
+      rateScaled === null ||
+      rateScaled <= 0n ||
+      convertFxToPaise(orig.paise, rateScaled) !== amount.paise
+    ) {
+      throw new Error('invalid_expense_draft');
+    }
+    payload.original_currency = currency;
+    payload.original_amount_paise = orig.paise.toString();
+    payload.fx_rate = rateText;
+  }
   if (options.idempotencyKey) payload.idempotency_key = options.idempotencyKey;
   return payload;
 }
@@ -574,5 +673,18 @@ export function draftFromExpense(detail: ExpenseDetail): ExpenseDraft {
     custom,
     percentages: {},
     weights,
+    fxEnabled:
+      expense.original_currency !== null &&
+      expense.original_amount_paise !== null &&
+      expense.fx_rate !== null,
+    originalCurrency: expense.original_currency ?? '',
+    originalAmount:
+      expense.original_amount_paise !== null ? paiseToInput(expense.original_amount_paise) : '',
+    fxRate:
+      expense.fx_rate !== null
+        ? String(expense.fx_rate)
+            .replace(/(\.\d*?)0+$/, '$1')
+            .replace(/\.$/, '')
+        : '',
   };
 }

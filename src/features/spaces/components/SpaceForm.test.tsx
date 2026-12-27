@@ -28,6 +28,23 @@ describe('SpaceForm (create)', () => {
     expect(screen.getByLabelText('Start date')).toBeTruthy();
     expect(screen.getByLabelText('End date')).toBeTruthy();
     expect(screen.getByLabelText('Budget (INR)')).toBeTruthy();
+    expect(screen.getByLabelText(/Cover image/)).toBeTruthy();
+  });
+
+  it('rejects unsupported cover files with a friendly inline error', async () => {
+    const user = userEvent.setup({ applyAccept: false });
+    render(
+      <SpaceForm
+        mode="create"
+        defaultValues={createDefaults}
+        submitLabel="Create space"
+        onSubmit={async () => true}
+      />,
+    );
+    const fileInput = screen.getByLabelText(/Cover image/) as HTMLInputElement;
+    const svg = new File(['<svg></svg>'], 'cover.svg', { type: 'image/svg+xml' });
+    await user.upload(fileInput, svg);
+    expect(await screen.findByText('Choose a JPG, PNG or WebP image.')).toBeTruthy();
   });
 
   it('validates required fields before calling onSubmit', async () => {

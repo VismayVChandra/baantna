@@ -99,6 +99,8 @@ export interface SpaceInput {
   name: string;
   type: SpaceType;
   description: string | null;
+  /** Public cover URL, or an empty string to clear / omit. */
+  cover_image_url: string;
   currency: string;
   trip: TripDetailsInput | null;
 }

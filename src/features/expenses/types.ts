@@ -159,6 +159,10 @@ export interface ExpensePayload {
     allocation_config: Record<string, string>;
   }>;
   payers: Array<{ user_id: string; amount_paise: string }>;
+  /** Optional FX snapshot (all three or none). */
+  original_currency?: string | null;
+  original_amount_paise?: string | null;
+  fx_rate?: string | null;
   idempotency_key?: string;
 }
 

@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { formatPaise } from '../../../lib/finance/money';
 import { cn } from '../../../lib/utils';
 import { categoryMeta, splitMethodMeta } from '../expenseMeta';
-import { formatTimeOfDay, memberName } from '../format';
+import { formatFxSnapshot, formatTimeOfDay, memberName } from '../format';
 import type { FeedExpense } from '../types';
 import { formatDateTime } from '../../spaces/format';
 import type { SpaceMemberProfile } from '../../spaces/types';
@@ -48,6 +48,8 @@ export function ExpenseTicketCard({
   const yourShareEntry = participants.find((participant) => participant.user_id === currentUserId);
   const yourShare = yourShareEntry ? BigInt(yourShareEntry.share_paise) : null;
   const peopleCount = participants.length;
+  const isPersonal = peopleCount === 1;
+  const fxLabel = formatFxSnapshot(expense, currency);
 
   return (
     <Link
@@ -70,13 +72,25 @@ export function ExpenseTicketCard({
         </span>
         <div className="flex min-w-0 flex-1 items-start justify-between gap-3">
           <div className="min-w-0">
-            <h3 className="truncate text-[15px] font-semibold text-ink transition-colors group-hover:text-primary-strong">
-              {expense.title}
-            </h3>
+            <div className="flex min-w-0 items-center gap-2">
+              <h3 className="truncate text-[15px] font-semibold text-ink transition-colors group-hover:text-primary-strong">
+                {expense.title}
+              </h3>
+              {isPersonal && (
+                <span className="shrink-0 rounded-full bg-primary-soft px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-primary-strong">
+                  personal
+                </span>
+              )}
+            </div>
             <p className="mt-0.5 truncate text-xs text-ink-muted">
               {meta.label}
               {time ? ` · ${time}` : ''}
             </p>
+            {fxLabel && (
+              <p className="tnum mt-0.5 truncate text-xs text-ink-muted" title={fxLabel}>
+                {fxLabel}
+              </p>
+            )}
           </div>
           <div className="shrink-0 text-right">
             <p

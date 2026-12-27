@@ -1,18 +1,24 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { CircleAlert } from 'lucide-react';
 import { useMemo } from 'react';
-import { useForm, useWatch } from 'react-hook-form';
+import { useController, useForm, useWatch } from 'react-hook-form';
 import { Button } from '../../../components/ui/Button';
 import { Field } from '../../../components/ui/Field';
 import { Input, Select, Textarea } from '../../../components/ui/Input';
 import { cn } from '../../../lib/utils';
 import { CURRENCY_LABELS, SPACE_TYPE_META, SPACE_TYPE_ORDER } from '../spaceMeta';
 import { spaceFormSchema, type SpaceFormValues } from '../spaceSchemas';
+import { CoverUploader } from './CoverUploader';
 import { TripFields } from './TripFields';
 
 export interface SpaceFormProps {
   mode: 'create' | 'edit';
   defaultValues: SpaceFormValues;
+  /** Space id for immediate cover uploads in edit mode. */
+  spaceId?: string | null;
+  /** Create mode: file picked locally until the space exists. */
+  pendingCoverFile?: File | null;
+  onPendingCoverChange?: (file: File | null) => void;
   /** Currency is locked once any ledger activity exists in the space. */
   currencyLocked?: boolean;
   currencyLockedHint?: string;
@@ -27,6 +33,9 @@ export interface SpaceFormProps {
 export function SpaceForm({
   mode,
   defaultValues,
+  spaceId,
+  pendingCoverFile = null,
+  onPendingCoverChange,
   currencyLocked = false,
   currencyLockedHint,
   disabled = false,
@@ -44,6 +53,7 @@ export function SpaceForm({
     resolver: zodResolver(spaceFormSchema),
     defaultValues,
   });
+  const coverField = useController({ control, name: 'coverImageUrl' });
 
   const watchedType = useWatch({ control, name: 'type' });
   const watchedCurrency = useWatch({ control, name: 'currency' });
@@ -183,6 +193,17 @@ export function SpaceForm({
             />
           )}
         </Field>
+
+        <CoverUploader
+          inputId={`${idPrefix}-cover`}
+          spaceId={mode === 'edit' ? spaceId : undefined}
+          value={coverField.field.value}
+          onChange={coverField.field.onChange}
+          pendingFile={pendingCoverFile}
+          onPendingFileChange={onPendingCoverChange}
+          disabled={disabled}
+          error={errors.coverImageUrl?.message}
+        />
 
         {isTrip && (
           <div className="space-y-4 rounded-md border border-border bg-surface-2/40 p-4">

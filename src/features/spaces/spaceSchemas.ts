@@ -38,12 +38,23 @@ export const spaceFormSchema = z
       .string()
       .trim()
       .max(500, 'Keep the description to 500 characters or fewer'),
+    coverImageUrl: z
+      .string()
+      .trim()
+      .max(500, 'Keep the cover image link to 500 characters or fewer'),
     destination: z.string().trim(),
     startDate: z.string().trim(),
     endDate: z.string().trim(),
     budget: z.string().trim(),
   })
   .superRefine((values, ctx) => {
+    if (values.coverImageUrl !== '' && !/^https:\/\//.test(values.coverImageUrl)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['coverImageUrl'],
+        message: 'Cover image links must start with https://',
+      });
+    }
     if (values.type !== 'trip') return;
 
     if (values.destination.length > 120) {
@@ -94,6 +105,7 @@ export function spaceFormDefaults(
     type: SpaceFormValues['type'];
     currency: string;
     description: string | null;
+    cover_image_url?: string | null;
     trip?: {
       destination: string | null;
       start_date: string | null;
@@ -107,6 +119,7 @@ export function spaceFormDefaults(
     type: initial?.type ?? 'friends',
     currency: initial?.currency ?? 'INR',
     description: initial?.description ?? '',
+    coverImageUrl: initial?.cover_image_url ?? '',
     destination: initial?.trip?.destination ?? '',
     startDate: initial?.trip?.start_date ?? '',
     endDate: initial?.trip?.end_date ?? '',
@@ -145,6 +158,7 @@ export function buildSpaceInput(values: SpaceFormValues): SpaceInput {
     name: values.name.trim(),
     type: values.type,
     description: description === '' ? null : description,
+    cover_image_url: values.coverImageUrl.trim(),
     currency: values.currency.toUpperCase(),
     trip,
   };

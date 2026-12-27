@@ -20,6 +20,8 @@ export interface ExpenseFeedProps {
   canAdd: boolean;
   onAdd: () => void;
   highlightId?: string | null;
+  /** Set false when a parent screen already subscribes to expense realtime changes. */
+  realtime?: boolean;
 }
 
 interface DayGroup {
@@ -54,9 +56,10 @@ export function ExpenseFeed({
   canAdd,
   onAdd,
   highlightId = null,
+  realtime = true,
 }: ExpenseFeedProps) {
   const feedQuery = useSpaceFeed(spaceId);
-  useSpaceExpensesRealtime(spaceId);
+  useSpaceExpensesRealtime(realtime ? spaceId : undefined);
   const [now] = useState(() => new Date());
   const memberById = useMemo(() => memberLookup(members), [members]);
 

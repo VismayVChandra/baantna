@@ -5,7 +5,7 @@ import { Button } from '../../../components/ui/Button';
 import { Field } from '../../../components/ui/Field';
 import { Input, Textarea } from '../../../components/ui/Input';
 import { friendlyError } from '../../../lib/errors';
-import { formatPaise } from '../../../lib/finance/money';
+import { convertFxToPaise, formatPaise, parseAmountToPaise, parseRateToScaled } from '../../../lib/finance/money';
 import { cn } from '../../../lib/utils';
 import type { SpaceMemberProfile } from '../../spaces/types';
 import {
@@ -20,6 +20,7 @@ import {
   buildExpensePayload,
   ISSUE_PATHS,
   newIdempotencyKey,
+  paiseToInput,
   withParticipantToggled,
   withSplitMethod,
   type ExpenseDraft,
@@ -105,11 +106,33 @@ export function ExpenseForm({
   const { issues, preview, basePaise } = evaluation;
 
   const amountError = issueMessage(issues, ISSUE_PATHS.amount);
+  const originalCurrencyError = issueMessage(issues, ISSUE_PATHS.originalCurrency);
+  const originalAmountError = issueMessage(issues, ISSUE_PATHS.originalAmount);
+  const fxRateError = issueMessage(issues, ISSUE_PATHS.fxRate);
   const titleError = issueMessage(issues, ISSUE_PATHS.title);
   const descriptionError = issueMessage(issues, ISSUE_PATHS.description);
   const occurredError = issueMessage(issues, ISSUE_PATHS.occurredAt);
   const payerError = issueMessage(issues, ISSUE_PATHS.payer);
   const participantsError = issueMessage(issues, ISSUE_PATHS.participants);
+
+  const fxPreview = useMemo(() => {
+    if (!draft.fxEnabled) return null;
+    const currency = draft.originalCurrency.trim().toUpperCase();
+    const rateText = draft.fxRate.trim();
+    const rateScaled = /^[0-9]{1,10}(\.[0-9]{1,8})?$/.test(rateText)
+      ? parseRateToScaled(rateText)
+      : null;
+    const original = parseAmountToPaise(draft.originalAmount);
+    if (!/^[A-Z]{3}$/.test(currency) || !original.ok || original.paise <= 0n || rateScaled === null || rateScaled <= 0n) {
+      return null;
+    }
+    return {
+      currency,
+      rateText,
+      originalPaise: original.paise,
+      convertedPaise: convertFxToPaise(original.paise, rateScaled),
+    };
+  }, [draft.fxEnabled, draft.originalCurrency, draft.originalAmount, draft.fxRate]);
 
   const dirty = useMemo(
     () => JSON.stringify(draft) !== JSON.stringify(baseDraft),
@@ -468,6 +491,15 @@ export function ExpenseForm({
             );
           })}
         </div>
+        {includedPeople.length === 1 && (
+          <p className="mt-2 rounded-md border border-border bg-surface-2/60 px-3 py-2 text-xs leading-relaxed text-ink-muted">
+            Personal purchase — only one person is included, so this shows with a{' '}
+            <span className="rounded-full bg-primary-soft px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-primary-strong">
+              personal
+            </span>{' '}
+            chip in the feed.
+          </p>
+        )}
         {participantsError && (
           <p role="alert" className={cn(INLINE_ERROR, 'mt-1.5')}>
             <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
@@ -627,6 +659,130 @@ export function ExpenseForm({
               />
             )}
           </Field>
+        </div>
+      </details>
+
+      {/* Optional FX snapshot */}
+      <details
+        open={draft.fxEnabled || originalCurrencyError || originalAmountError || fxRateError ? true : undefined}
+        className="group rounded-lg border border-border bg-surface-2/40"
+      >
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-lg px-4 py-3 text-sm font-medium text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal [&::-webkit-details-marker]:hidden">
+          <span>
+            Paid in another currency?{' '}
+            <span className="text-xs font-normal text-ink-muted">
+              {draft.fxEnabled ? 'FX snapshot on' : 'optional'}
+            </span>
+          </span>
+          <ChevronDown
+            className="h-4 w-4 shrink-0 text-ink-muted transition-transform group-open:rotate-180"
+            aria-hidden="true"
+          />
+        </summary>
+        <div className="space-y-4 border-t border-border px-4 pb-4 pt-4">
+          <label className="flex cursor-pointer items-start gap-3 rounded-md border border-border bg-surface p-3">
+            <input
+              type="checkbox"
+              className="mt-1 h-4 w-4 shrink-0 accent-primary-strong"
+              checked={draft.fxEnabled}
+              onChange={(event) => patch({ fxEnabled: event.target.checked })}
+            />
+            <span className="min-w-0">
+              <span className="block text-sm font-semibold text-ink">
+                Record the original currency &amp; rate
+              </span>
+              <span className="mt-0.5 block text-xs leading-relaxed text-ink-muted">
+                Keeps a snapshot of what was actually paid, converted to {currency} for balances.
+                The amount above must match the converted total.
+              </span>
+            </span>
+          </label>
+
+          {draft.fxEnabled && (
+            <>
+              <div className="grid gap-4 sm:grid-cols-3">
+                <Field
+                  id={`${idPrefix}-original-currency`}
+                  label="Original currency"
+                  error={originalCurrencyError}
+                >
+                  {(aria) => (
+                    <Input
+                      id={`${idPrefix}-original-currency`}
+                      placeholder="EUR"
+                      maxLength={3}
+                      autoComplete="off"
+                      autoCapitalize="characters"
+                      className="uppercase tracking-[0.12em]"
+                      invalid={Boolean(originalCurrencyError)}
+                      value={draft.originalCurrency}
+                      onChange={(event) => patch({ originalCurrency: event.target.value.toUpperCase() })}
+                      {...aria}
+                    />
+                  )}
+                </Field>
+                <Field
+                  id={`${idPrefix}-original-amount`}
+                  label="Original amount"
+                  error={originalAmountError}
+                >
+                  {(aria) => (
+                    <Input
+                      id={`${idPrefix}-original-amount`}
+                      inputMode="decimal"
+                      placeholder="e.g. 40.00"
+                      autoComplete="off"
+                      invalid={Boolean(originalAmountError)}
+                      value={draft.originalAmount}
+                      onChange={(event) => patch({ originalAmount: event.target.value })}
+                      {...aria}
+                    />
+                  )}
+                </Field>
+                <Field
+                  id={`${idPrefix}-fx-rate`}
+                  label={`Rate (1 ${draft.originalCurrency.trim().toUpperCase() || 'FX'} → ${currency})`}
+                  error={fxRateError}
+                >
+                  {(aria) => (
+                    <Input
+                      id={`${idPrefix}-fx-rate`}
+                      inputMode="decimal"
+                      placeholder="e.g. 100.25"
+                      autoComplete="off"
+                      invalid={Boolean(fxRateError)}
+                      value={draft.fxRate}
+                      onChange={(event) => patch({ fxRate: event.target.value })}
+                      {...aria}
+                    />
+                  )}
+                </Field>
+              </div>
+
+              {fxPreview && (
+                <div className="flex flex-col gap-2 rounded-md border border-border bg-surface px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between">
+                  <p className="tnum text-sm font-semibold text-ink">
+                    {formatPaise(fxPreview.originalPaise, {
+                      currency: fxPreview.currency,
+                      showZeroPaise: true,
+                    })}{' '}
+                    ≈ {formatPaise(fxPreview.convertedPaise, { currency, showZeroPaise: true })} @{' '}
+                    {fxPreview.rateText}
+                  </p>
+                  {fxPreview.convertedPaise !== basePaise && (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => patch({ amount: paiseToInput(fxPreview.convertedPaise) })}
+                    >
+                      Use {formatPaise(fxPreview.convertedPaise, { currency })} as amount
+                    </Button>
+                  )}
+                </div>
+              )}
+            </>
+          )}
         </div>
       </details>
 

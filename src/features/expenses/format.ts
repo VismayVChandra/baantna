@@ -1,5 +1,7 @@
 import { format, isValid, parseISO } from 'date-fns';
+import { formatPaise } from '../../lib/finance/money';
 import type { SpaceMemberProfile } from '../spaces/types';
+import type { ExpenseRow } from './types';
 
 /** Narrow currency symbol for an input prefix, e.g. "₹" or "$". Falls back to the code. */
 export function currencySymbol(currency: string): string {
@@ -22,6 +24,38 @@ export function currencySymbol(currency: string): string {
 export function formatTimeOfDay(iso: string): string {
   const date = parseISO(iso);
   return isValid(date) ? format(date, 'h:mm a') : '';
+}
+
+/** Numeric FX rates arrive as numeric strings; trim trailing zeros for display. */
+export function trimFxRate(value: number | string): string {
+  return String(value).replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '');
+}
+
+/**
+ * "€40.00 ≈ ₹4,010.00 @ 100.25" for a stored FX snapshot, or null when absent.
+ * The converted side uses the server-stored base amount in the space currency.
+ */
+export function formatFxSnapshot(
+  expense: Pick<ExpenseRow, 'original_currency' | 'original_amount_paise' | 'fx_rate' | 'base_amount_paise'>,
+  currency: string,
+): string | null {
+  if (
+    !expense.original_currency ||
+    expense.original_amount_paise === null ||
+    expense.fx_rate === null
+  ) {
+    return null;
+  }
+  try {
+    const original = BigInt(expense.original_amount_paise);
+    const base = BigInt(expense.base_amount_paise);
+    return `${formatPaise(original, {
+      currency: expense.original_currency,
+      showZeroPaise: true,
+    })} ≈ ${formatPaise(base, { currency, showZeroPaise: true })} @ ${trimFxRate(expense.fx_rate)}`;
+  } catch {
+    return null;
+  }
 }
 
 /** Local calendar day key ("2027-01-02") used to group the feed. */

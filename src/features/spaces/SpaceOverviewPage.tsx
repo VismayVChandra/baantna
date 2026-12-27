@@ -29,6 +29,7 @@ import { InviteSheet } from './components/InviteSheet';
 import { formatRelativeTime, formatTripDateRange } from './format';
 import { useSpace, useSpaceMembers } from './queries';
 import { spaceTypeMeta } from './spaceMeta';
+import { TripDashboard } from '../trips/components/TripDashboard';
 
 const BACK_LINK_CLASS =
   'mb-3 inline-flex items-center gap-1.5 rounded-sm text-sm font-medium text-ink-muted transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal';
@@ -110,9 +111,19 @@ export default function SpaceOverviewPage() {
             Your past expenses in this space stay in the history, but you can&apos;t add new ones. Ask
             an owner or admin for a fresh invite if you&apos;d like to rejoin.
           </p>
-          <Link to="/app/spaces" className={buttonVariants({ className: 'mt-5' })}>
-            Back to spaces
-          </Link>
+          <div className="mt-5 flex flex-wrap gap-2">
+            {space.type === 'trip' && (
+              <Link
+                to={`/app/trips/${space.id}/export`}
+                className={buttonVariants({ variant: 'secondary' })}
+              >
+                View trip summary
+              </Link>
+            )}
+            <Link to="/app/spaces" className={buttonVariants({})}>
+              Back to spaces
+            </Link>
+          </div>
         </div>
       </>
     );
@@ -137,6 +148,54 @@ export default function SpaceOverviewPage() {
   if (hasBudget && budgetPaise) {
     budgetOver = spentPaise > budgetPaise;
     budgetPercent = Math.max(0, Math.min(100, Number((spentPaise * 100n) / budgetPaise)));
+  }
+
+  const sheets = (
+    <>
+      {!isArchived && (
+        <ExpenseSheet
+          open={addOpen}
+          onClose={() => setAddOpen(false)}
+          spaceId={space.id}
+          spaceName={space.name}
+          currency={space.currency}
+          members={members}
+          currentUserId={user.id}
+        />
+      )}
+
+      {isManager && (
+        <InviteSheet
+          open={inviteOpen}
+          onClose={() => setInviteOpen(false)}
+          spaceId={space.id}
+          spaceName={space.name}
+        />
+      )}
+    </>
+  );
+
+  if (space.type === 'trip') {
+    return (
+      <>
+        <Link to="/app/spaces" className={BACK_LINK_CLASS}>
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          All spaces
+        </Link>
+
+        <TripDashboard
+          space={space}
+          trip={trip}
+          myRole={myRole}
+          members={members}
+          userId={user.id}
+          onAdd={() => setAddOpen(true)}
+          onInvite={() => setInviteOpen(true)}
+        />
+
+        {sheets}
+      </>
+    );
   }
 
   return (
@@ -290,26 +349,7 @@ export default function SpaceOverviewPage() {
         />
       </div>
 
-      {!isArchived && (
-        <ExpenseSheet
-          open={addOpen}
-          onClose={() => setAddOpen(false)}
-          spaceId={space.id}
-          spaceName={space.name}
-          currency={space.currency}
-          members={members}
-          currentUserId={user.id}
-        />
-      )}
-
-      {isManager && (
-        <InviteSheet
-          open={inviteOpen}
-          onClose={() => setInviteOpen(false)}
-          spaceId={space.id}
-          spaceName={space.name}
-        />
-      )}
+      {sheets}
     </>
   );
 }

@@ -40,7 +40,7 @@ import {
   splitMethodMeta,
 } from './expenseMeta';
 import { isSimplyEditable } from './expenseSchemas';
-import { memberLookup, memberName } from './format';
+import { formatFxSnapshot, memberLookup, memberName } from './format';
 import {
   useExpenseDetail,
   useSpaceExpensesRealtime,
@@ -60,10 +60,6 @@ const ALLOCATION_LABEL: Record<ChargeAllocation, string> = {
 function chargeLabel(charge: ExpenseCharge): string {
   const custom = charge.label?.trim();
   return custom ? custom : (CHARGE_KIND_LABEL[charge.kind] ?? 'Charge');
-}
-
-function formatFxRate(value: number | string): string {
-  return String(value).replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '');
 }
 
 function DetailSkeleton() {
@@ -195,17 +191,8 @@ export default function ExpenseDetailPage() {
       ? expense.receipt_url
       : null;
 
-  let fxLine: string | null = null;
-  if (
-    expense.original_currency &&
-    expense.original_amount_paise !== null &&
-    expense.fx_rate !== null
-  ) {
-    fxLine = `Originally ${formatPaise(BigInt(expense.original_amount_paise), {
-      currency: expense.original_currency,
-      showZeroPaise: true,
-    })} at 1 ${expense.original_currency} = ${formatFxRate(expense.fx_rate)} ${currency}.`;
-  }
+  const fxSnapshot = formatFxSnapshot(expense, currency);
+  const fxLine = fxSnapshot ? `Originally ${fxSnapshot}` : null;
 
   const chargesNet = orderedCharges.reduce(
     (sum, charge) => sum + BigInt(charge.amount_paise),

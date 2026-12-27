@@ -185,12 +185,21 @@ function SpaceCard({ item }: { item: SpaceListItem }) {
         className="group flex w-full flex-col rounded-lg border border-border bg-surface p-5 shadow-card transition-colors hover:border-primary-strong/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal"
       >
         <div className="flex items-start gap-3">
-          <span
-            className={cn('flex h-11 w-11 shrink-0 items-center justify-center rounded-md', meta.tile)}
-            aria-hidden="true"
-          >
-            <Icon className="h-5 w-5" />
-          </span>
+          {space.cover_image_url ? (
+            <img
+              src={space.cover_image_url}
+              alt=""
+              loading="lazy"
+              className="h-11 w-11 shrink-0 rounded-md border border-border object-cover"
+            />
+          ) : (
+            <span
+              className={cn('flex h-11 w-11 shrink-0 items-center justify-center rounded-md', meta.tile)}
+              aria-hidden="true"
+            >
+              <Icon className="h-5 w-5" />
+            </span>
+          )}
           <div className="min-w-0 flex-1">
             <h3 className="truncate text-base font-bold text-ink transition-colors group-hover:text-primary-strong">
               {space.name}

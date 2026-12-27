@@ -1,4 +1,5 @@
 import { ArrowLeft } from 'lucide-react';
+import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { useAuth } from '../../app/auth-context';
@@ -13,6 +14,7 @@ export default function CreateSpacePage() {
   const { profile } = useAuth();
   const navigate = useNavigate();
   const createSpace = useCreateSpace();
+  const [pendingCover, setPendingCover] = useState<File | null>(null);
 
   const defaults = spaceFormDefaults({
     name: '',
@@ -23,8 +25,17 @@ export default function CreateSpacePage() {
 
   const handleSubmit = async (values: SpaceFormValues): Promise<boolean> => {
     try {
-      const created = await createSpace.mutateAsync(buildSpaceInput(values));
-      toast.success(`${created.name} is ready — invite your people next`);
+      const { space: created, coverFailed } = await createSpace.mutateAsync({
+        input: buildSpaceInput(values),
+        coverFile: pendingCover,
+      });
+      if (coverFailed) {
+        toast.warning(
+          `${created.name} is ready, but the cover image did not upload. Add it later from space settings.`,
+        );
+      } else {
+        toast.success(`${created.name} is ready — invite your people next`);
+      }
       navigate(`/app/spaces/${created.id}`, { replace: true });
       return true;
     } catch (err) {
@@ -58,6 +69,8 @@ export default function CreateSpacePage() {
           <SpaceForm
             mode="create"
             defaultValues={defaults}
+            pendingCoverFile={pendingCover}
+            onPendingCoverChange={setPendingCover}
             submitLabel="Create space"
             onSubmit={handleSubmit}
             onCancel={() => navigate('/app/spaces')}

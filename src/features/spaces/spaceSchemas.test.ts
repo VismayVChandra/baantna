@@ -18,6 +18,7 @@ const tripValues: SpaceFormValues = {
   type: 'trip',
   currency: 'inr',
   description: '  5 days in Goa  ',
+  coverImageUrl: '  ',
   destination: '  Goa  ',
   startDate: '2026-12-28',
   endDate: '2027-01-02',
@@ -37,6 +38,7 @@ describe('spaceFormSchema', () => {
       name: 'Goa Trip',
       type: 'trip',
       description: '5 days in Goa',
+      cover_image_url: '',
       currency: 'INR',
       trip: {
         destination: 'Goa',
@@ -45,6 +47,27 @@ describe('spaceFormSchema', () => {
         budget_paise: '2500050',
       },
     });
+  });
+
+  it('accepts an https cover image URL and rejects insecure or overlong links', () => {
+    const good = spaceFormSchema.safeParse({
+      ...tripValues,
+      coverImageUrl: ' https://cdn.example.com/covers/photo.webp ',
+    });
+    expect(good.success).toBe(true);
+    if (good.success) {
+      expect(buildSpaceInput(good.data).cover_image_url).toBe(
+        'https://cdn.example.com/covers/photo.webp',
+      );
+    }
+    for (const coverImageUrl of [
+      'http://example.com/cover.jpg',
+      'javascript:alert(1)',
+      'not a url',
+      `https://example.com/${'x'.repeat(500)}`,
+    ]) {
+      expect(spaceFormSchema.safeParse({ ...tripValues, coverImageUrl }).success).toBe(false);
+    }
   });
 
   it('sends no trip details and null description for non-trip spaces', () => {
@@ -64,6 +87,7 @@ describe('spaceFormSchema', () => {
       name: 'Goa Trip',
       type: 'friends',
       description: null,
+      cover_image_url: '',
       currency: 'INR',
       trip: null,
     });
@@ -162,6 +186,7 @@ describe('spaceFormDefaults & budgetToInput', () => {
         type: 'hostel',
         currency: 'INR',
         description: 'Rent and groceries',
+        cover_image_url: null,
         trip: null,
       }),
     ).toEqual({
@@ -169,11 +194,23 @@ describe('spaceFormDefaults & budgetToInput', () => {
       type: 'hostel',
       currency: 'INR',
       description: 'Rent and groceries',
+      coverImageUrl: '',
       destination: '',
       startDate: '',
       endDate: '',
       budget: '',
     });
+  });
+
+  it('fills cover url from an existing space', () => {
+    const defaults = spaceFormDefaults({
+      name: 'Goa',
+      type: 'trip',
+      currency: 'INR',
+      description: null,
+      cover_image_url: 'https://cdn.example.com/cover.jpg',
+    });
+    expect(defaults.coverImageUrl).toBe('https://cdn.example.com/cover.jpg');
   });
 
   it('fills trip fields and trims trailing zero paise from the budget input', () => {

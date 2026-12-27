@@ -115,6 +115,7 @@ export default function SpaceSettingsPage() {
     type: space.type,
     currency: space.currency,
     description: space.description,
+    cover_image_url: space.cover_image_url,
     trip,
   });
 
@@ -210,6 +211,7 @@ export default function SpaceSettingsPage() {
           <CardContent>
             <SpaceForm
               mode="edit"
+              spaceId={space.id}
               defaultValues={defaults}
               currencyLocked={currencyLocked}
               currencyLockedHint="Currency can't change once this space has any financial activity."
