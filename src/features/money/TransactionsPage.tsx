@@ -1,6 +1,7 @@
-import { CircleAlert, Plus, Receipt, Search } from 'lucide-react';
+import { CircleAlert, Download, Plus, Receipt, Search } from 'lucide-react';
 import { useDeferredValue, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { toast } from 'sonner';
 import { useAuth } from '../../app/auth-context';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
@@ -9,9 +10,18 @@ import { Input, Select } from '../../components/ui/Input';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { buttonVariants } from '../../components/ui/button-variants';
+import { downloadCsv } from '../../lib/csv';
 import { friendlyError } from '../../lib/errors';
 import { TransactionRow } from './components/TransactionRow';
-import { usePersonalCategories, usePersonalTransactions } from './queries';
+import {
+  buildPersonalTransactionsCsv,
+  personalTransactionsFileName,
+} from './export';
+import {
+  fetchPersonalTransactionsForExport,
+  usePersonalCategories,
+  usePersonalTransactions,
+} from './queries';
 import {
   DEFAULT_TRANSACTION_FILTERS,
   type PersonalCategoryRow,
@@ -38,6 +48,7 @@ export default function TransactionsPage() {
   const { user, profile } = useAuth();
   const currency = profile?.currency ?? 'INR';
   const [filters, setFilters] = useState<TransactionFilters>(DEFAULT_TRANSACTION_FILTERS);
+  const [exporting, setExporting] = useState(false);
   const deferredSearch = useDeferredValue(filters.search);
 
   const queryFilters = useMemo<TransactionFilters>(
@@ -89,6 +100,31 @@ export default function TransactionsPage() {
 
   const clearFilters = () => setFilters(DEFAULT_TRANSACTION_FILTERS);
 
+  const handleExport = async () => {
+    if (!user || exporting) return;
+    setExporting(true);
+    try {
+      const rows = await fetchPersonalTransactionsForExport(user.id, queryFilters);
+      if (rows.length === 0) {
+        toast.info('No transactions match these filters');
+        return;
+      }
+      const csv = buildPersonalTransactionsCsv({
+        transactions: rows,
+        categories,
+        currency,
+      });
+      downloadCsv(personalTransactionsFileName(), csv);
+      toast.success(
+        `Exported ${rows.length} ${rows.length === 1 ? 'transaction' : 'transactions'} to CSV`,
+      );
+    } catch (err) {
+      toast.error(friendlyError(err));
+    } finally {
+      setExporting(false);
+    }
+  };
+
   const idPrefix = 'tx-filter';
 
   return (
@@ -98,6 +134,15 @@ export default function TransactionsPage() {
         description="Income, everyday expenses and refunds — all recorded in your personal ledger."
         actions={
           <>
+            <Button
+              variant="secondary"
+              onClick={() => void handleExport()}
+              loading={exporting}
+              disabled={transactionsQuery.isLoading || transactions.length === 0}
+            >
+              {!exporting && <Download className="h-4 w-4" aria-hidden="true" />}
+              Export CSV
+            </Button>
             <Link
               to="/app/money/categories"
               className={buttonVariants({ variant: 'secondary' })}

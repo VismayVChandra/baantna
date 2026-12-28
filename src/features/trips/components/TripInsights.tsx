@@ -112,7 +112,7 @@ export function TripInsights({ analytics, currency, members, currentUserId }: Tr
   );
 }
 
-function CategoryDonutCard({
+export function CategoryDonutCard({
   categories,
   totalSpentPaise,
   currency,
@@ -248,16 +248,19 @@ function CategoryDonutCard({
   );
 }
 
-function PaidConsumedCard({
+export function PaidConsumedCard({
   memberTotals,
   currency,
   members,
   currentUserId,
+  netByUser,
 }: {
   memberTotals: MemberTotals[];
   currency: string;
   members: SpaceMemberProfile[];
   currentUserId: string;
+  /** Optional ledger-derived nets; when present a Net row and table column are shown. */
+  netByUser?: ReadonlyMap<string, bigint>;
 }) {
   const byId = memberLookup(members);
   let maxValue = 0n;
@@ -307,6 +310,7 @@ function PaidConsumedCard({
                 const name = nameOf(row.userId);
                 const paid = formatPaise(row.paidPaise, { currency });
                 const consumed = formatPaise(row.consumedPaise, { currency });
+                const net = netByUser?.get(row.userId) ?? 0n;
                 return (
                   <li key={row.userId}>
                     <div className="flex items-center gap-2">
@@ -350,6 +354,28 @@ function PaidConsumedCard({
                           {consumed}
                         </dd>
                       </div>
+                      {netByUser && (
+                        <div className="grid grid-cols-[3.75rem_1fr_auto] items-center gap-2">
+                          <dt className="text-[11px] font-medium text-ink-muted">Net</dt>
+                          <span aria-hidden="true" className="text-[11px] text-ink-muted">
+                            {net > 0n ? 'Gets back' : net < 0n ? 'Owes' : 'Settled'}
+                          </span>
+                          <dd
+                            className={cn(
+                              'tnum w-20 text-right text-xs font-semibold',
+                              net > 0n
+                                ? 'text-success-ink'
+                                : net < 0n
+                                  ? 'text-danger-ink'
+                                  : 'text-ink-muted',
+                            )}
+                          >
+                            {net > 0n
+                              ? `+${formatPaise(net, { currency })}`
+                              : formatPaise(net, { currency })}
+                          </dd>
+                        </div>
+                      )}
                     </dl>
                   </li>
                 );
@@ -374,6 +400,11 @@ function PaidConsumedCard({
                       <th scope="col" className="py-1.5 text-right font-medium">
                         Consumed
                       </th>
+                      {netByUser && (
+                        <th scope="col" className="py-1.5 pl-3 text-right font-medium">
+                          Net
+                        </th>
+                      )}
                     </tr>
                   </thead>
                   <tbody>
@@ -386,6 +417,11 @@ function PaidConsumedCard({
                         <td className="tnum py-1.5 text-right text-ink">
                           {formatPaise(row.consumedPaise, { currency })}
                         </td>
+                        {netByUser && (
+                          <td className="tnum py-1.5 pl-3 text-right text-ink">
+                            {formatPaise(netByUser.get(row.userId) ?? 0n, { currency })}
+                          </td>
+                        )}
                       </tr>
                     ))}
                   </tbody>

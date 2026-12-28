@@ -29,7 +29,7 @@ import {
 import type { SpaceBalancesData } from '../balances/types';
 import { categoryMeta } from '../expenses/expenseMeta';
 import { dayKey, formatFxSnapshot } from '../expenses/format';
-import { useSpaceFeed } from '../expenses/queries';
+import { useSpaceAnalyticsData } from '../spaces/analyticsQueries';
 import type { FeedExpense } from '../expenses/types';
 import { useDocumentTitle } from '../../lib/useDocumentTitle';
 import { cn } from '../../lib/utils';
@@ -50,7 +50,7 @@ export default function TripSummaryPage() {
   const { user } = useAuth();
   const spaceQuery = useSpace(spaceId, user?.id);
   const membersQuery = useSpaceMembers(spaceId);
-  const feedQuery = useSpaceFeed(spaceId);
+  const analyticsQuery = useSpaceAnalyticsData(spaceId);
   const balancesQuery = useSpaceBalances(spaceId);
   useDocumentTitle('Trip summary');
 
@@ -59,14 +59,20 @@ export default function TripSummaryPage() {
   if (
     spaceQuery.isLoading ||
     membersQuery.isLoading ||
-    feedQuery.isLoading ||
+    analyticsQuery.isLoading ||
     balancesQuery.isLoading
   ) {
     return <SummarySkeleton />;
   }
 
-  if (spaceQuery.isError || membersQuery.isError || feedQuery.isError || balancesQuery.isError) {
-    const error = spaceQuery.error ?? membersQuery.error ?? feedQuery.error ?? balancesQuery.error;
+  if (
+    spaceQuery.isError ||
+    membersQuery.isError ||
+    analyticsQuery.isError ||
+    balancesQuery.isError
+  ) {
+    const error =
+      spaceQuery.error ?? membersQuery.error ?? analyticsQuery.error ?? balancesQuery.error;
     return (
       <>
         <Link to={spaceId ? `/app/spaces/${spaceId}` : '/app/spaces'} className={BACK_LINK_CLASS}>
@@ -82,7 +88,7 @@ export default function TripSummaryPage() {
             onClick={() => {
               void spaceQuery.refetch();
               void membersQuery.refetch();
-              void feedQuery.refetch();
+              void analyticsQuery.refetch();
               void balancesQuery.refetch();
             }}
           >
@@ -125,7 +131,7 @@ export default function TripSummaryPage() {
       space={detail.space}
       trip={detail.trip}
       members={membersQuery.data ?? []}
-      expenses={feedQuery.data ?? []}
+      expenses={analyticsQuery.data ?? []}
       balances={balances}
       currentUserId={user.id}
       hasActiveRole={detail.myRole !== null}

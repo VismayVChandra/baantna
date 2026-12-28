@@ -1,8 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
 import type { NotificationRow } from '../../types/domain';
+import { notificationTarget } from './links';
 
 export const notificationKeys = {
   all: (userId: string) => ['notifications', userId] as const,
@@ -110,6 +112,7 @@ let notificationChannelSequence = 0;
  */
 export function useNotificationsRealtime(userId: string | undefined) {
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const instanceId = useId().replace(/[^a-zA-Z0-9_-]/g, '');
 
   useEffect(() => {
@@ -138,8 +141,23 @@ export function useNotificationsRealtime(userId: string | undefined) {
         (payload) => {
           const row = (payload.new ?? {}) as Partial<NotificationRow>;
           if (typeof row.title === 'string' && row.title.trim() !== '') {
+            const target =
+              typeof row.type === 'string'
+                ? notificationTarget({
+                    type: row.type,
+                    entity_type: row.entity_type ?? null,
+                    entity_id: row.entity_id ?? null,
+                    data: row.data ?? {},
+                  })
+                : null;
             toast(row.title, {
               description: typeof row.body === 'string' && row.body.trim() ? row.body : undefined,
+              action: target
+                ? {
+                    label: 'View',
+                    onClick: () => navigate(target),
+                  }
+                : undefined,
             });
           }
           schedule();
@@ -163,5 +181,5 @@ export function useNotificationsRealtime(userId: string | undefined) {
       if (timer !== undefined) clearTimeout(timer);
       void client.removeChannel(channel);
     };
-  }, [userId, queryClient, instanceId]);
+  }, [userId, queryClient, instanceId, navigate]);
 }

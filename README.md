@@ -70,7 +70,7 @@ invariants.
 src/
   lib/finance/        Pure TypeScript finance engine: paise money, split algorithms, settle-up
                       (largest-remainder rounding etc. — 46 vectors in finance.test.ts)
-  lib/                Supabase client, friendly error map, query client, utils
+  lib/                Supabase client, friendly error map, query client, CSV escaping, utils
   types/domain.ts     Shared domain types (Profile, notification preferences, …)
   styles/tailwind.css Design tokens (light/dark) + component primitives
   components/ui/      Accessible primitives: Button, Field, Input/Select, Sheet, Avatar, Theme*, …
@@ -80,7 +80,7 @@ src/
     landing/          Public marketing page
     auth/             Login, signup, forgot/reset password, callback, zod schemas
     money/            My Money dashboard, transactions, categories, opening balance
-    spaces/           Shared spaces, invites, members, roles, covers
+    spaces/           Shared spaces, invites, members, roles, covers, space analytics
     expenses/         Add/edit expense (itemized, charges, multi-payer), receipts, reactions,
                       flags, refunds, edit history, comments, splits
     balances/         Balances, settle-up plan, settlement flows
@@ -123,13 +123,17 @@ docs/                 Architecture & product blueprint (source of truth)
 | Phase 5: My Money core (wallet, transactions, categories, dashboard), personal goals & milestone notifications | ✅ Done |
 | Phase 6a: Behavioural finance — Spend With Purpose, wishlist cooling-off, spending insights, challenges | ✅ Done |
 | Phase 6b: Fuller expense entry — itemized/charges/multi-payer UI, receipts, reactions, flags, edit-history UI, refund shortcut | ✅ Done |
-| Phase 7+: polish, accessibility, offline queue, hardening, deployment | ⏭ Planned |
+| Phase 7a: Space analytics page, personal CSV export, notification realtime polish | ✅ Done |
+| Phase 7b: PWA offline expense creates, accessibility/performance pass, polish; later hardening & deployment | ⏭ Planned |
 
-Phases 0–6 are implemented end-to-end against the real Supabase schema/RPCs (no mock data): auth,
+Phases 0–7a are implemented end-to-end against the real Supabase schema/RPCs (no mock data): auth,
 shared spaces and expenses (including itemized lines, charges, multi-payer entry, private receipts,
-reactions, flags, versions/history and refunds), settlements, trips, My Money, goals, notifications,
-Spend With Purpose, wishlist, insights and challenges. The test suite currently has 213 unit tests and
-25 database integration tests (PGlite).
+reactions, flags, versions/history and refunds), settlements, trips, space analytics (active-expense
+totals, category split, paid vs consumed with ledger-derived nets, monthly spend, recent expenses,
+settlement history), My Money, goals, notifications (realtime toasts with direct links), Spend With
+Purpose, wishlist, insights, challenges, and formula-safe CSV exports for trips/spaces and personal
+transactions. The test suite currently has 224 unit tests and 25 database integration tests
+(PGlite).
 
 ## Deploying to production (later)
 

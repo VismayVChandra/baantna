@@ -251,6 +251,51 @@ export function usePersonalTransactions(
   });
 }
 
+/**
+ * Fetches every personal transaction matching the current list filters for CSV export.
+ * The on-screen list is capped at 100 rows; exports page through all matching rows with
+ * the same ordering/filter semantics as `usePersonalTransactions`.
+ */
+export async function fetchPersonalTransactionsForExport(
+  userId: string,
+  filters: TransactionFilters,
+): Promise<PersonalTransactionRow[]> {
+  const client = requireSupabase();
+  const PAGE_SIZE = 1000;
+  const MAX_PAGES = 100;
+  const rows: PersonalTransactionRow[] = [];
+
+  for (let page = 0; page < MAX_PAGES; page += 1) {
+    let query = client
+      .from('personal_transactions')
+      .select(TRANSACTION_COLUMNS)
+      .eq('user_id', userId)
+      .is('deleted_at', null);
+    if (filters.type !== 'all') query = query.eq('type', filters.type);
+    if (filters.categoryId !== 'all') query = query.eq('category_id', filters.categoryId);
+    const bounds = periodBounds(filters.period);
+    if (bounds) {
+      query = query.gte('occurred_at', bounds.fromIso).lt('occurred_at', bounds.toIso);
+    }
+    const search = filters.search.trim();
+    if (search !== '') {
+      query = query.ilike('title', `%${search.replace(/[%_]/g, '\\$&')}%`);
+    }
+    const from = page * PAGE_SIZE;
+    const { data, error } = await query
+      .order('occurred_at', { ascending: false })
+      .order('created_at', { ascending: false })
+      .order('id', { ascending: false })
+      .range(from, from + PAGE_SIZE - 1);
+    if (error) throw error;
+    const batch = (data ?? []) as PersonalTransactionRow[];
+    rows.push(...batch);
+    if (batch.length < PAGE_SIZE) break;
+  }
+
+  return rows;
+}
+
 /** One active personal transaction (for editing / refund prefill). Resolves null when missing. */
 export function usePersonalTransaction(
   userId: string | undefined,

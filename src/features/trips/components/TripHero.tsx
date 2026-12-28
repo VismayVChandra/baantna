@@ -1,5 +1,6 @@
 import {
   CalendarDays,
+  ChartPie,
   FileText,
   MapPin,
   Plane,
@@ -203,6 +204,13 @@ export function TripHero({
               Invite people
             </Button>
           )}
+          <Link
+            to={`/app/spaces/${space.id}/analytics`}
+            className={buttonVariants({ variant: 'secondary', size: 'sm' })}
+          >
+            <ChartPie className="h-4 w-4" aria-hidden="true" />
+            Analytics
+          </Link>
           <Link
             to={`/app/trips/${space.id}/export`}
             className={buttonVariants({ variant: 'secondary', size: 'sm' })}

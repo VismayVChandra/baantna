@@ -1,6 +1,7 @@
 import {
   Archive,
   ArrowLeft,
+  ChartPie,
   Clock,
   Plane,
   Plus,
@@ -230,6 +231,13 @@ export default function SpaceOverviewPage() {
                 Invite people
               </Button>
             )}
+            <Link
+              to={`/app/spaces/${space.id}/analytics`}
+              className={buttonVariants({ variant: 'secondary' })}
+            >
+              <ChartPie className="h-4 w-4" aria-hidden="true" />
+              Analytics
+            </Link>
             <Link
               to={`/app/spaces/${space.id}/balances`}
               className={buttonVariants({ variant: 'secondary' })}
