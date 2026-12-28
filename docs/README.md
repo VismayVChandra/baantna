@@ -1,6 +1,6 @@
 # Baantna — Architecture & Product Blueprint
 
-> **Status: Phase 1 approved; Phase 0 + Phase 2 implemented — Phase 3 UI next.** Product name **Baantna**
+> **Status: Phases 0–5 implemented — Phase 6 (behavioural finance) next.** Product name **Baantna**
 > (domain `baantna.com` chosen — registrar purchase pending). The docs below remain the source of truth
 > for the architecture; `supabase/migrations/` and `src/` implement them. See the root `README.md` for
 > setup and current status.

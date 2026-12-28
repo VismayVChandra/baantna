@@ -82,7 +82,7 @@ src/
     notifications/    Notification inbox, bell, unread count, mark-read mutations
     settings/         Profile, notification preferences, appearance, account
   pages/              Join-by-invite, 404, route error, app placeholders (Money, Spaces, Goals)
-supabase/migrations/  10 ordered SQL migrations: schema, ledger, RPCs, RLS policies
+supabase/migrations/  12 ordered SQL migrations: schema, ledger, RPCs, RLS policies, goals & notifications
 scripts/db-test.mjs   PGlite integration harness (the database test suite lives here)
 docs/                 Architecture & product blueprint (source of truth)
 ```
@@ -109,13 +109,15 @@ docs/                 Architecture & product blueprint (source of truth)
 | Phase 1: architecture blueprint (`docs/`) | ✅ Approved |
 | Phase 0: tooling, finance engine, design tokens | ✅ Done |
 | Phase 2: DB schema + RLS + RPCs, auth, app shell, landing, settings, notifications, join-by-invite | ✅ Done (21 DB tests, 71 unit tests) |
-| Phase 3: My Money screens (wallet, income, expenses, categories, refunds) | ⏭ Next |
-| Phase 3b: Shared Spaces tab UI (spaces, invites, expense entry, balances, settle-up) | ⏭ Planned |
-| Phase 4+: goals & wishlist UI, Spend With Purpose, trips dashboard, insights, challenges, PWA/offline | ⏭ Planned |
+| Phase 3: Shared Spaces (invites, members/roles, expenses, feed, balances, settlements, notifications) | ✅ Done |
+| Phase 4: Trip management, covers, FX snapshots, trip summary & CSV export | ✅ Done |
+| Phase 5: My Money core (wallet, transactions, categories, dashboard), personal goals & milestone notifications | ✅ Done |
+| Phase 6: Behavioural finance (Spend With Purpose, wishlist, insights, challenges) & fuller spending management | ⏭ Next |
+| Phase 7+: polish, accessibility, offline queue, hardening, deployment | ⏭ Planned |
 
-The backend already implements the full schema, RPCs and RLS through Phase 2 of the roadmap; the
-current `/app/money`, `/app/spaces` and `/app/goals` pages are honest "coming next" placeholders with
-no fake data.
+Phases 0–5 are implemented end-to-end against the real Supabase schema/RPCs (no mock data): auth,
+shared spaces and expenses, settlements, trips, My Money, goals, and notifications. The test suite
+currently has 197 unit tests and 24 database integration tests (PGlite).
 
 ## Deploying to production (later)
 
