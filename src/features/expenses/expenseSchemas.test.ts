@@ -87,6 +87,8 @@ function detailOf(expense: ExpenseRow): ExpenseDetail {
     itemParticipants: [],
     charges: [],
     comments: [],
+    reactions: [],
+    flags: [],
   };
 }
 
@@ -279,6 +281,272 @@ describe('draftFromExpense FX restore', () => {
       originalCurrency: '',
       originalAmount: '',
       fxRate: '',
+    });
+  });
+});
+
+describe('charges, multi-payer and itemized drafts', () => {
+  it('builds a tax charge and multi-payer payload from a simple draft', () => {
+    const draft = draftWith({
+      fxEnabled: false,
+      payerId: V,
+      includedIds: [V, A],
+      amount: '100',
+      charges: [
+        { kind: 'tax', label: 'GST', amount: '10', allocation: 'proportional', exact: {} },
+      ],
+      extraPayers: [{ userId: A, amount: '40' }],
+    });
+    const evaluation = evaluateExpenseDraft(draft, ctx);
+    expect(evaluation.ok).toBe(true);
+    expect(evaluation.preview?.totalPaise).toBe(11000n);
+    const payload = buildExpensePayload(draft, { spaceId: 'space-1' });
+    expect(payload.payers).toEqual([
+      { user_id: V, amount_paise: '7000' },
+      { user_id: A, amount_paise: '4000' },
+    ]);
+    expect(payload.charges).toEqual([
+      {
+        kind: 'tax',
+        label: 'GST',
+        amount_paise: '1000',
+        allocation: 'proportional',
+        allocation_config: {},
+      },
+    ]);
+  });
+
+  it('derives a negative charge for discounts and splits exact charges', () => {
+    const draft = draftWith({
+      fxEnabled: false,
+      amount: '100',
+      includedIds: [V, A],
+      charges: [
+        {
+          kind: 'discount',
+          label: 'Coupon',
+          amount: '20',
+          allocation: 'exact',
+          exact: { [V]: '12', [A]: '8' },
+        },
+      ],
+    });
+    const evaluation = evaluateExpenseDraft(draft, ctx);
+    expect(evaluation.ok).toBe(true);
+    expect(evaluation.preview?.totalPaise).toBe(8000n);
+    const payload = buildExpensePayload(draft, { spaceId: 'space-1' });
+    expect(payload.charges).toEqual([
+      {
+        kind: 'discount',
+        label: 'Coupon',
+        amount_paise: '-2000',
+        allocation: 'exact',
+        allocation_config: { [V]: '-1200', [A]: '-800' },
+      },
+    ]);
+    expect(payload.payers).toEqual([{ user_id: V, amount_paise: '8000' }]);
+  });
+
+  it('reports issues for bad charges, duplicate payers and over-assigned extras', () => {
+    const badCharge = draftWith({
+      fxEnabled: false,
+      amount: '100',
+      includedIds: [V, A],
+      charges: [
+        { kind: 'tax', label: 'Tax', amount: '0', allocation: 'equal', exact: {} },
+        { kind: 'fee', label: 'Fee', amount: '5', allocation: 'exact', exact: { [V]: '2' } },
+      ],
+    });
+    const chargeEval = evaluateExpenseDraft(badCharge, ctx);
+    expect(chargeEval.ok).toBe(false);
+    expect(chargeEval.issues.some((i) => i.path === 'charges.0.amount')).toBe(true);
+    expect(chargeEval.issues.some((i) => i.path === 'charges.1.exact')).toBe(true);
+
+    const duplicatePayer = draftWith({
+      fxEnabled: false,
+      amount: '100',
+      includedIds: [V],
+      extraPayers: [
+        { userId: A, amount: '10' },
+        { userId: A, amount: '20' },
+      ],
+    });
+    const duplicateEval = evaluateExpenseDraft(duplicatePayer, ctx);
+    expect(duplicateEval.ok).toBe(false);
+    expect(duplicateEval.issues.some((i) => i.path === ISSUE_PATHS.payer)).toBe(true);
+
+    const overExtras = draftWith({
+      fxEnabled: false,
+      amount: '100',
+      includedIds: [V],
+      extraPayers: [{ userId: A, amount: '100' }],
+    });
+    const overEval = evaluateExpenseDraft(overExtras, ctx);
+    expect(overEval.ok).toBe(false);
+    expect(overEval.issues.find((i) => i.path === ISSUE_PATHS.payer)?.message).toContain(
+      'Other payers cover the whole total',
+    );
+  });
+
+  it('supports itemized drafts with equal and custom item rules', () => {
+    const draft = draftWith({
+      fxEnabled: false,
+      amount: '100',
+      splitMethod: 'itemized',
+      includedIds: [V, A, B],
+      items: [
+        {
+          name: 'Pizza',
+          amount: '60',
+          participantIds: [V, A],
+          ruleMethod: 'equal',
+          custom: {},
+        },
+        {
+          name: 'Salad',
+          amount: '40',
+          participantIds: [V, B],
+          ruleMethod: 'custom',
+          custom: { [V]: '15', [B]: '25' },
+        },
+      ],
+    });
+    const evaluation = evaluateExpenseDraft(draft, ctx);
+    expect(evaluation.ok).toBe(true);
+    expect(evaluation.preview?.totalPaise).toBe(10000n);
+    expect(evaluation.preview?.shares).toEqual([
+      expect.objectContaining({ userId: V, sharePaise: 4500n }),
+      expect.objectContaining({ userId: A, sharePaise: 3000n }),
+      expect.objectContaining({ userId: B, sharePaise: 2500n }),
+    ]);
+    const payload = buildExpensePayload(draft, { spaceId: 'space-1' });
+    expect(payload.split_method).toBe('itemized');
+    expect(payload.split_config).toEqual({});
+    expect(payload.items).toEqual([
+      {
+        name: 'Pizza',
+        amount_paise: '6000',
+        participant_ids: [V, A],
+        rule: { method: 'equal' },
+      },
+      {
+        name: 'Salad',
+        amount_paise: '4000',
+        participant_ids: [V, B],
+        rule: { method: 'custom', amounts: { [V]: '1500', [B]: '2500' } },
+      },
+    ]);
+  });
+
+  it('reports item issues for missing names, empty participants and mismatched custom totals', () => {
+    const draft = draftWith({
+      fxEnabled: false,
+      amount: '100',
+      splitMethod: 'itemized',
+      includedIds: [V, A, B],
+      items: [
+        { name: '', amount: '60', participantIds: [], ruleMethod: 'equal', custom: {} },
+        {
+          name: 'Salad',
+          amount: '40',
+          participantIds: [V, B],
+          ruleMethod: 'custom',
+          custom: { [V]: '15', [B]: '20' },
+        },
+      ],
+    });
+    const evaluation = evaluateExpenseDraft(draft, ctx);
+    expect(evaluation.ok).toBe(false);
+    expect(evaluation.issues.some((i) => i.path === 'items.0.name')).toBe(true);
+    expect(evaluation.issues.some((i) => i.path === 'items.0.participants')).toBe(true);
+    expect(evaluation.issues.some((i) => i.path === 'items.1.rule')).toBe(true);
+  });
+
+  it('round-trips an itemized multi-payer expense with charges through draftFromExpense', () => {
+    const detail: ExpenseDetail = {
+      ...detailOf(
+        expenseRow({
+          split_method: 'itemized',
+          base_amount_paise: '10000',
+          amount_paise: '11000',
+          original_currency: null,
+          original_amount_paise: null,
+          fx_rate: null,
+        }),
+      ),
+      payers: [
+        { expense_id: 'expense-1', user_id: V, amount_paise: '7000' },
+        { expense_id: 'expense-1', user_id: A, amount_paise: '4000' },
+      ],
+      participants: [
+        { expense_id: 'expense-1', user_id: V, share_paise: '4500', breakdown: null },
+        { expense_id: 'expense-1', user_id: A, share_paise: '3500', breakdown: null },
+        { expense_id: 'expense-1', user_id: B, share_paise: '3000', breakdown: null },
+      ],
+      items: [
+        {
+          id: 'item-1',
+          expense_id: 'expense-1',
+          name: 'Pizza',
+          quantity: 1,
+          amount_paise: '6000',
+          position: 0,
+          split_method: 'equal',
+          split_config: {},
+        },
+        {
+          id: 'item-2',
+          expense_id: 'expense-1',
+          name: 'Salad',
+          quantity: 1,
+          amount_paise: '4000',
+          position: 1,
+          split_method: 'percentage',
+          split_config: { percentages_bp: { [V]: 5000, [B]: 5000 } },
+        },
+      ],
+      itemParticipants: [
+        { item_id: 'item-1', user_id: V },
+        { item_id: 'item-1', user_id: A },
+        { item_id: 'item-2', user_id: V },
+        { item_id: 'item-2', user_id: B },
+      ],
+      charges: [
+        {
+          id: 'charge-1',
+          expense_id: 'expense-1',
+          kind: 'tax',
+          label: 'GST',
+          amount_paise: '1000',
+          allocation: 'proportional',
+          allocation_config: null,
+          position: 0,
+        },
+      ],
+    };
+    const draft = draftFromExpense(detail);
+    expect(draft.splitMethod).toBe('itemized');
+    expect(draft.extraPayers).toEqual([{ userId: A, amount: '40' }]);
+    expect(draft.charges).toEqual([
+      { kind: 'tax', label: 'GST', amount: '10', allocation: 'proportional', exact: {} },
+    ]);
+    expect(draft.items[1]).toMatchObject({
+      name: 'Salad',
+      ruleMethod: 'custom',
+      custom: { [V]: '20', [B]: '20' },
+    });
+    const evaluation = evaluateExpenseDraft(draft, ctx);
+    expect(evaluation.ok).toBe(true);
+    expect(evaluation.preview?.totalPaise).toBe(11000n);
+    const payload = buildExpensePayload(draft, { spaceId: 'space-1' });
+    expect(payload.payers).toEqual([
+      { user_id: V, amount_paise: '7000' },
+      { user_id: A, amount_paise: '4000' },
+    ]);
+    expect(payload.split_method).toBe('itemized');
+    expect(payload.items?.[1]?.rule).toEqual({
+      method: 'custom',
+      amounts: { [V]: '2000', [B]: '2000' },
     });
   });
 });

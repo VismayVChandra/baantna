@@ -91,7 +91,7 @@ export interface SplitMethodMeta {
   icon: LucideIcon;
 }
 
-export const SPLIT_METHOD_META: Record<ExpenseSplitMethod, SplitMethodMeta> = {
+export const SPLIT_METHOD_META: Record<Exclude<ExpenseSplitMethod, 'itemized'>, SplitMethodMeta> = {
   equal: {
     label: 'Equally',
     short: 'Equal',
@@ -127,7 +127,7 @@ export function splitMethodMeta(method: AnySplitMethod): SplitMethodMeta {
       icon: ReceiptText,
     };
   }
-  return SPLIT_METHOD_META[method] ?? SPLIT_METHOD_META.equal;
+  return SPLIT_METHOD_META[method as Exclude<ExpenseSplitMethod, 'itemized'>] ?? SPLIT_METHOD_META.equal;
 }
 
 export const CHARGE_KIND_LABEL: Record<ChargeKind, string> = {

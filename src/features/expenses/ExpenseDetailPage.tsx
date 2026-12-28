@@ -2,9 +2,11 @@ import {
   Archive,
   ArrowLeft,
   Ban,
-  CircleAlert,
+  Flag,
+  History,
   Pencil,
   ReceiptText,
+  RotateCcw,
   Scale,
   Users,
 } from 'lucide-react';
@@ -30,8 +32,13 @@ import type { ChargeAllocation } from '../../lib/finance/split';
 import { cn } from '../../lib/utils';
 import { formatDateTime, formatRelativeTime } from '../spaces/format';
 import { useSpace, useSpaceMembers } from '../spaces/queries';
+import { EditHistorySheet } from './components/EditHistorySheet';
 import { ExpenseComments } from './components/ExpenseComments';
 import { EditExpenseSheet } from './components/ExpenseSheet';
+import { FlagExpenseDialog, ResolveFlagDialog } from './components/FlagDialog';
+import { ReactionsBar } from './components/ReactionsBar';
+import { ReceiptView } from './components/ReceiptView';
+import { RefundDialog } from './components/RefundDialog';
 import { VoidExpenseDialog } from './components/VoidExpenseDialog';
 import {
   CHARGE_KIND_LABEL,
@@ -39,14 +46,16 @@ import {
   paymentMethodMeta,
   splitMethodMeta,
 } from './expenseMeta';
-import { isSimplyEditable } from './expenseSchemas';
 import { formatFxSnapshot, memberLookup, memberName } from './format';
 import {
+  useCreateExpenseFlag,
   useExpenseDetail,
+  useRefundExpense,
+  useResolveExpenseFlag,
   useSpaceExpensesRealtime,
   useVoidExpense,
 } from './queries';
-import type { ExpenseCharge } from './types';
+import type { ExpenseCharge, ExpenseFlag } from './types';
 
 const BACK_LINK_CLASS =
   'mb-3 inline-flex items-center gap-1.5 rounded-sm text-sm font-medium text-ink-muted transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal';
@@ -85,9 +94,19 @@ export default function ExpenseDetailPage() {
   const expenseQuery = useExpenseDetail(expenseId);
   useSpaceExpensesRealtime(spaceId);
   const voidExpense = useVoidExpense(spaceId ?? '');
+  const refundExpense = useRefundExpense(spaceId ?? '');
+  const createFlag = useCreateExpenseFlag(spaceId ?? '', expenseId ?? '');
+  const resolveFlag = useResolveExpenseFlag(spaceId ?? '', expenseId ?? '');
 
   const [editOpen, setEditOpen] = useState(false);
   const [voidOpen, setVoidOpen] = useState(false);
+  const [refundOpen, setRefundOpen] = useState(false);
+  const [flagOpen, setFlagOpen] = useState(false);
+  const [resolveTarget, setResolveTarget] = useState<ExpenseFlag | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [flagError, setFlagError] = useState<string | null>(null);
+  const [resolveError, setResolveError] = useState<string | null>(null);
+  const [refundError, setRefundError] = useState<string | null>(null);
 
   const members = useMemo(() => membersQuery.data ?? [], [membersQuery.data]);
   const byId = useMemo(() => memberLookup(members), [members]);
@@ -158,19 +177,34 @@ export default function ExpenseDetailPage() {
   }
 
   const { space, myRole } = spaceDetail;
-  const { expense, payers, participants, items, itemParticipants, charges, comments } = detail;
+  const {
+    expense,
+    payers,
+    participants,
+    items,
+    itemParticipants,
+    charges,
+    comments,
+    reactions,
+    flags,
+  } = detail;
   const currency = space.currency;
   const isVoided = expense.status === 'voided';
   const isArchived = space.status === 'archived';
+  const isManager = Boolean(myRole && (myRole === 'owner' || myRole === 'admin'));
   const canManage = Boolean(
     myRole &&
       !isArchived &&
       !isVoided &&
-      (myRole === 'owner' || myRole === 'admin' || expense.created_by === user.id),
+      (isManager || expense.created_by === user.id),
   );
-  const simpleSplit = isSimplyEditable(detail);
-  const canEdit = canManage && simpleSplit;
+  const canEdit = canManage;
   const canComment = Boolean(myRole) && !isArchived;
+  const canFlag = Boolean(myRole) && !isArchived && !isVoided;
+  const myOpenFlag = flags.some(
+    (flag) => flag.status === 'open' && flag.flagged_by === user.id,
+  );
+  const canResolveFlags = isManager && !isArchived;
 
   const totalPaise = BigInt(expense.amount_paise);
   const basePaise = BigInt(expense.base_amount_paise);
@@ -186,11 +220,6 @@ export default function ExpenseDetailPage() {
   const voidedByName = expense.voided_by
     ? memberName(byId, expense.voided_by, 'a space admin')
     : null;
-  const receiptUrl =
-    expense.receipt_url && /^https?:\/\//i.test(expense.receipt_url)
-      ? expense.receipt_url
-      : null;
-
   const fxSnapshot = formatFxSnapshot(expense, currency);
   const fxLine = fxSnapshot ? `Originally ${fxSnapshot}` : null;
 
@@ -213,6 +242,53 @@ export default function ExpenseDetailPage() {
     }
   };
 
+  const handleRefund = async (amountPaise: string, note: string) => {
+    setRefundError(null);
+    try {
+      const result = await refundExpense.mutateAsync({
+        expenseId,
+        amountPaise,
+        expectedVersion: expense.version,
+        note,
+      });
+      toast.success(
+        result.status === 'voided'
+          ? 'Full refund recorded — expense voided'
+          : 'Refund recorded — shares and payers updated',
+      );
+      setRefundOpen(false);
+    } catch (err) {
+      setRefundError(friendlyError(err));
+    }
+  };
+
+  const handleFlag = async (reason: string) => {
+    setFlagError(null);
+    try {
+      await createFlag.mutateAsync(reason);
+      toast.success('Flagged for space admins');
+      setFlagOpen(false);
+    } catch (err) {
+      setFlagError(friendlyError(err));
+    }
+  };
+
+  const handleResolveFlag = async (resolution: string, dismiss: boolean) => {
+    if (!resolveTarget) return;
+    setResolveError(null);
+    try {
+      await resolveFlag.mutateAsync({
+        flagId: resolveTarget.id,
+        resolution,
+        dismiss,
+      });
+      toast.success(dismiss ? 'Flag dismissed' : 'Flag marked resolved');
+      setResolveTarget(null);
+    } catch (err) {
+      setResolveError(friendlyError(err));
+    }
+  };
+
   const pausedCommentMessage = !myRole
     ? 'Only active members of this space can comment.'
     : 'Comments are paused while this space is archived. Restore it to join the conversation.';
@@ -228,19 +304,52 @@ export default function ExpenseDetailPage() {
         eyebrow={space.name}
         title={expense.title}
         actions={
-          canManage ? (
-            <>
-              {canEdit && (
-                <Button variant="secondary" onClick={() => setEditOpen(true)}>
-                  <Pencil className="h-4 w-4" aria-hidden="true" />
-                  Edit expense
+          myRole ? (
+            <div className="flex flex-wrap gap-2">
+              {myRole && (
+                <Button variant="secondary" onClick={() => setHistoryOpen(true)}>
+                  <History className="h-4 w-4" aria-hidden="true" />
+                  History
                 </Button>
               )}
-              <Button variant="danger" onClick={() => setVoidOpen(true)}>
-                <Ban className="h-4 w-4" aria-hidden="true" />
-                Void expense
-              </Button>
-            </>
+              {canFlag && (
+                <Button
+                  variant="secondary"
+                  disabled={myOpenFlag}
+                  onClick={() => {
+                    setFlagError(null);
+                    setFlagOpen(true);
+                  }}
+                >
+                  <Flag className="h-4 w-4" aria-hidden="true" />
+                  {myOpenFlag ? 'Flagged' : 'Flag'}
+                </Button>
+              )}
+              {canManage && (
+                <>
+                  {canEdit && (
+                    <Button variant="secondary" onClick={() => setEditOpen(true)}>
+                      <Pencil className="h-4 w-4" aria-hidden="true" />
+                      Edit expense
+                    </Button>
+                  )}
+                  <Button
+                    variant="secondary"
+                    onClick={() => {
+                      setRefundError(null);
+                      setRefundOpen(true);
+                    }}
+                  >
+                    <RotateCcw className="h-4 w-4" aria-hidden="true" />
+                    Record refund
+                  </Button>
+                  <Button variant="danger" onClick={() => setVoidOpen(true)}>
+                    <Ban className="h-4 w-4" aria-hidden="true" />
+                    Void expense
+                  </Button>
+                </>
+              )}
+            </div>
           ) : undefined
         }
       />
@@ -279,16 +388,6 @@ export default function ExpenseDetailPage() {
                 </p>
               )}
             </div>
-          </div>
-        )}
-
-        {canManage && !simpleSplit && (
-          <div className="flex items-start gap-2.5 rounded-lg border border-border bg-info-soft px-4 py-3.5 text-sm text-info-ink">
-            <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>
-              This expense uses items, charges or more than one payer. Editing those isn&apos;t
-              available in the app yet — you can void it and add a corrected one.
-            </span>
           </div>
         )}
 
@@ -394,20 +493,91 @@ export default function ExpenseDetailPage() {
               </p>
             )}
 
-            {receiptUrl && (
-              <p>
-                <a
-                  href={receiptUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-sm font-medium text-link underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal"
-                >
-                  View receipt
-                </a>
-              </p>
+            {(expense.receipt_path || expense.receipt_url) && (
+              <div className="border-t border-border pt-4">
+                <ReceiptView
+                  receiptPath={expense.receipt_path}
+                  receiptUrl={expense.receipt_url}
+                />
+              </div>
+            )}
+
+            {myRole && (
+              <div className="border-t border-border pt-4">
+                <ReactionsBar
+                  expenseId={expense.id}
+                  reactions={reactions}
+                  currentUserId={user.id}
+                  canReact={Boolean(myRole) && !isArchived}
+                />
+              </div>
             )}
           </CardContent>
         </Card>
+
+        {flags.length > 0 && (
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Flag className="h-4 w-4 text-warning-ink" aria-hidden="true" />
+                Flags
+              </CardTitle>
+              <CardDescription>
+                Members can ask space admins to review an expense.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <ul className="divide-y divide-border border-y border-border">
+                {flags.map((flag) => (
+                  <li key={flag.id} className="py-3">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="text-xs font-medium text-ink-muted">
+                          {memberName(byId, flag.flagged_by, 'A member')} ·{' '}
+                          {formatRelativeTime(flag.created_at)}
+                          <span
+                            className={cn(
+                              'ml-2 inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide',
+                              flag.status === 'open'
+                                ? 'bg-warning-soft text-warning-ink'
+                                : 'bg-surface-2 text-ink-muted',
+                            )}
+                          >
+                            {flag.status}
+                          </span>
+                        </p>
+                        <p className="mt-1 break-words text-sm leading-relaxed text-ink">
+                          “{flag.reason}”
+                        </p>
+                        {flag.resolution && (
+                          <p className="mt-1 break-words text-xs leading-relaxed text-ink-muted">
+                            {flag.status === 'dismissed' ? 'Dismissed' : 'Resolved'} by{' '}
+                            {flag.resolved_by
+                              ? memberName(byId, flag.resolved_by, 'an admin')
+                              : 'an admin'}
+                            : {flag.resolution}
+                          </p>
+                        )}
+                      </div>
+                      {canResolveFlags && flag.status === 'open' && (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => {
+                            setResolveError(null);
+                            setResolveTarget(flag);
+                          }}
+                        >
+                          Review flag
+                        </Button>
+                      )}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </CardContent>
+          </Card>
+        )}
 
         {/* Breakdown */}
         <Card>
@@ -615,6 +785,55 @@ export default function ExpenseDetailPage() {
           onConfirm={(reason) => void handleVoid(reason)}
         />
       )}
+
+      {refundOpen && (
+        <RefundDialog
+          open
+          onClose={() => {
+            if (!refundExpense.isPending) setRefundOpen(false);
+          }}
+          expenseTitle={expense.title}
+          totalPaise={totalPaise}
+          currency={currency}
+          loading={refundExpense.isPending}
+          error={refundError}
+          onConfirm={(amountPaise, note) => void handleRefund(amountPaise, note)}
+        />
+      )}
+
+      {flagOpen && (
+        <FlagExpenseDialog
+          open
+          onClose={() => {
+            if (!createFlag.isPending) setFlagOpen(false);
+          }}
+          expenseTitle={expense.title}
+          loading={createFlag.isPending}
+          error={flagError}
+          onConfirm={(reason) => void handleFlag(reason)}
+        />
+      )}
+
+      {resolveTarget && (
+        <ResolveFlagDialog
+          open
+          onClose={() => {
+            if (!resolveFlag.isPending) setResolveTarget(null);
+          }}
+          flagReason={resolveTarget.reason}
+          loading={resolveFlag.isPending}
+          error={resolveError}
+          onConfirm={(resolution, dismiss) => void handleResolveFlag(resolution, dismiss)}
+        />
+      )}
+
+      <EditHistorySheet
+        open={historyOpen}
+        onClose={() => setHistoryOpen(false)}
+        expenseId={expense.id}
+        currency={currency}
+        members={members}
+      />
     </>
   );
 }

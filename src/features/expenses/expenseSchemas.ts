@@ -13,7 +13,18 @@ import {
   parseRateToScaled,
   paiseToDecimalString,
 } from '../../lib/finance/money';
-import { allocate, computeExpense, type ExpenseInput, type SplitError, type SplitSpec } from '../../lib/finance/split';
+import {
+  allocate,
+  computeExpense,
+  type ChargeAllocation,
+  type ChargeInput,
+  type ChargeKind,
+  type ExpenseInput,
+  type ExpenseItemInput,
+  type PayerInput,
+  type SplitError,
+  type SplitSpec,
+} from '../../lib/finance/split';
 import type {
   BigIntLike,
   ExpenseCategory,
@@ -30,8 +41,39 @@ const MAX_TITLE = 120;
 const MAX_DESCRIPTION = 1000;
 const MAX_PERCENT_BP = 10_000;
 
+export const CHARGE_KINDS: ChargeKind[] = ['fee', 'tax', 'tip', 'service', 'discount', 'other'];
+export const CHARGE_ALLOCATIONS: ChargeAllocation[] = ['equal', 'proportional', 'exact'];
+export const DRAFT_SPLIT_METHODS: ExpenseSplitMethod[] = [
+  'equal',
+  'custom',
+  'percentage',
+  'shares',
+  'itemized',
+];
+
+export interface ExpenseChargeDraft {
+  kind: ChargeKind;
+  label: string;
+  /** Positive amount as typed; the sign is derived from `kind` (discount → negative). */
+  amount: string;
+  allocation: ChargeAllocation;
+  /** Positive exact amounts as typed, keyed by user id (signed on build). */
+  exact: Record<string, string>;
+}
+
+export interface ExpenseItemDraft {
+  name: string;
+  /** Positive item amount as typed. */
+  amount: string;
+  participantIds: string[];
+  /** Equal among the item's participants, or exact custom amounts. */
+  ruleMethod: 'equal' | 'custom';
+  /** Exact amounts as typed, keyed by user id (used when ruleMethod is custom). */
+  custom: Record<string, string>;
+}
+
 export interface ExpenseDraft {
-  /** Base amount the user types (before charges; charges are not editable in this version). */
+  /** Base amount the user types (before charges). */
   amount: string;
   title: string;
   description: string;
@@ -39,8 +81,10 @@ export interface ExpenseDraft {
   paymentMethod: PaymentMethod;
   /** Value for a `<input type="datetime-local">` in the viewer's local time. */
   occurredAt: string;
-  /** Single payer for now; the RPC accepts a list for future multi-payer UI. */
+  /** Primary payer. When `extraPayers` is non-empty this payer covers the remainder. */
   payerId: string;
+  /** Additional payers who paid a fixed part of the total. */
+  extraPayers: Array<{ userId: string; amount: string }>;
   splitMethod: ExpenseSplitMethod;
   /** Participants included in the split (order is preserved for display). */
   includedIds: string[];
@@ -50,6 +94,10 @@ export interface ExpenseDraft {
   percentages: Record<string, string>;
   /** Whole-number shares as typed ("2"), keyed by user id. */
   weights: Record<string, string>;
+  /** Extra charges (fees, tax, tips, discounts). */
+  charges: ExpenseChargeDraft[];
+  /** Itemized lines when splitMethod is 'itemized'. */
+  items: ExpenseItemDraft[];
   /** Optional FX snapshot: what was actually paid in a different currency. */
   fxEnabled: boolean;
   originalCurrency: string;
@@ -83,6 +131,8 @@ export const ISSUE_PATHS = {
   payer: 'payer',
   participants: 'participants',
   split: 'split',
+  charges: 'charges',
+  items: 'items',
   originalCurrency: 'originalCurrency',
   originalAmount: 'originalAmount',
   fxRate: 'fxRate',
@@ -91,6 +141,10 @@ export const ISSUE_PATHS = {
 export const customPath = (userId: string) => `custom.${userId}`;
 export const percentPath = (userId: string) => `percent.${userId}`;
 export const weightPath = (userId: string) => `weights.${userId}`;
+export const chargePath = (index: number, field?: string) =>
+  field ? `charges.${index}.${field}` : `charges.${index}`;
+export const itemPath = (index: number, field?: string) =>
+  field ? `items.${index}.${field}` : `items.${index}`;
 
 function uniqueIds(ids: string[]): string[] {
   const seen = new Set<string>();
@@ -221,15 +275,32 @@ export function newExpenseDraft(input: {
     paymentMethod: 'upi',
     occurredAt: localDateTimeValue(input.now ?? new Date()),
     payerId: input.currentUserId,
+    extraPayers: [],
     splitMethod: 'equal',
     includedIds: ids,
     custom: {},
     percentages: {},
     weights,
+    charges: [],
+    items: [],
     fxEnabled: false,
     originalCurrency: '',
     originalAmount: '',
     fxRate: '',
+  };
+}
+
+export function newChargeDraft(): ExpenseChargeDraft {
+  return { kind: 'tax', label: '', amount: '', allocation: 'proportional', exact: {} };
+}
+
+export function newItemDraft(participantIds: string[], amount = ''): ExpenseItemDraft {
+  return {
+    name: '',
+    amount,
+    participantIds: uniqueIds(participantIds),
+    ruleMethod: 'equal',
+    custom: {},
   };
 }
 
@@ -277,8 +348,32 @@ export function withSplitMethod(draft: ExpenseDraft, method: ExpenseSplitMethod)
     if (allBlank && parsed.ok && parsed.paise > 0n) {
       next.custom = { ...draft.custom, ...evenCustomAmounts(ids, parsed.paise) };
     }
+  } else if (method === 'itemized') {
+    if (draft.items.length === 0) {
+      next.items = [newItemDraft(ids, draft.amount)];
+    }
   }
   return next;
+}
+
+export function withChargeAdded(draft: ExpenseDraft): ExpenseDraft {
+  return { ...draft, charges: [...draft.charges, newChargeDraft()] };
+}
+
+export function withChargeRemoved(draft: ExpenseDraft, index: number): ExpenseDraft {
+  return { ...draft, charges: draft.charges.filter((_, i) => i !== index) };
+}
+
+export function withItemAdded(
+  draft: ExpenseDraft,
+  participantIds: string[],
+  amount = '',
+): ExpenseDraft {
+  return { ...draft, items: [...draft.items, newItemDraft(participantIds, amount)] };
+}
+
+export function withItemRemoved(draft: ExpenseDraft, index: number): ExpenseDraft {
+  return { ...draft, items: draft.items.filter((_, i) => i !== index) };
 }
 
 export function withParticipantToggled(draft: ExpenseDraft, userId: string): ExpenseDraft {
@@ -302,7 +397,62 @@ function customMismatchMessage(base: bigint, entered: bigint, currency: string):
 function splitErrorPath(err: SplitError): string {
   if (err.path === 'split.participants') return ISSUE_PATHS.participants;
   if (err.path.startsWith('payers')) return ISSUE_PATHS.payer;
+  const itemMatch = /^split\.items\[(\d+)\](?:\.(.+))?$/.exec(err.path);
+  if (itemMatch) {
+    const field = itemMatch[2];
+    if (!field) return ISSUE_PATHS.items;
+    if (field.startsWith('participants')) return itemPath(Number(itemMatch[1]), 'participants');
+    if (field.startsWith('amountPaise')) return itemPath(Number(itemMatch[1]), 'amount');
+    return itemPath(Number(itemMatch[1]), 'rule');
+  }
+  if (err.path === 'split.items') return ISSUE_PATHS.items;
+  const chargeMatch = /^charges\[(\d+)\](?:\.(.+))?$/.exec(err.path);
+  if (chargeMatch) {
+    const field = chargeMatch[2] ?? '';
+    return chargePath(
+      Number(chargeMatch[1]),
+      field.startsWith('amount') ? 'amount' : field.startsWith('exact') ? 'exact' : undefined,
+    );
+  }
   return ISSUE_PATHS.split;
+}
+
+function parseExactChargeMap(
+  raw: Record<string, string>,
+  ids: string[],
+  chargeAmount: bigint,
+  currency: string,
+  index: number,
+  issues: ExpenseIssue[],
+): { ok: true; amounts: Record<string, bigint> } | { ok: false } {
+  let ok = true;
+  let sum = 0n;
+  const amounts: Record<string, bigint> = {};
+  for (const id of ids) {
+    const text = (raw[id] ?? '').trim();
+    if (!text) continue;
+    const parsed = parseAmountToPaise(text);
+    if (!parsed.ok) {
+      ok = false;
+      issues.push({ path: chargePath(index, 'exact'), message: parsed.message });
+      continue;
+    }
+    sum += parsed.paise;
+    if (parsed.paise > 0n) amounts[id] = parsed.paise;
+  }
+  const abs = chargeAmount < 0n ? -chargeAmount : chargeAmount;
+  if (ok && sum !== abs) {
+    const diff = abs - sum;
+    issues.push({
+      path: chargePath(index, 'exact'),
+      message:
+        diff > 0n
+          ? `Assigned amounts are short by ${formatPaise(diff, { currency })}`
+          : `Assigned amounts are over by ${formatPaise(-diff, { currency })}`,
+    });
+    ok = false;
+  }
+  return ok ? { ok: true, amounts } : { ok: false };
 }
 
 /** Validate the draft and compute the live preview (null when the split cannot be computed yet). */
@@ -395,24 +545,132 @@ export function evaluateExpenseDraft(
   if (!occurredAtToIso(draft.occurredAt)) {
     issues.push({ path: ISSUE_PATHS.occurredAt, message: 'Enter a valid date and time' });
   }
-  const payerValid = members.has(draft.payerId);
-  if (!payerValid) issues.push({ path: ISSUE_PATHS.payer, message: 'Choose who paid' });
 
+  // ---------- payers ----------
+  let payersOk = members.has(draft.payerId);
+  if (!payersOk) issues.push({ path: ISSUE_PATHS.payer, message: 'Choose who paid' });
+  const extras: Array<{ userId: string; paise: bigint }> = [];
+  const seenPayerIds = new Set([draft.payerId]);
+  for (const extra of draft.extraPayers) {
+    if (!members.has(extra.userId)) {
+      payersOk = false;
+      issues.push({ path: ISSUE_PATHS.payer, message: 'A payer is not a member of this space' });
+      continue;
+    }
+    if (seenPayerIds.has(extra.userId)) {
+      payersOk = false;
+      issues.push({ path: ISSUE_PATHS.payer, message: 'A payer is listed twice — combine their amounts' });
+      continue;
+    }
+    seenPayerIds.add(extra.userId);
+    const parsed = parseAmountToPaise(extra.amount);
+    if (!parsed.ok) {
+      payersOk = false;
+      issues.push({
+        path: ISSUE_PATHS.payer,
+        message: parsed.code === 'empty' ? 'Enter what this payer paid' : parsed.message,
+      });
+      continue;
+    }
+    if (parsed.paise <= 0n) {
+      payersOk = false;
+      issues.push({ path: ISSUE_PATHS.payer, message: 'Each payer amount must be more than zero' });
+      continue;
+    }
+    extras.push({ userId: extra.userId, paise: parsed.paise });
+  }
+
+  // ---------- participants / split ----------
   const includedIds = uniqueIds(draft.includedIds);
   let participantsOk = false;
-  if (includedIds.length === 0) {
-    issues.push({ path: ISSUE_PATHS.participants, message: 'Choose at least one person to split with' });
-  } else if (includedIds.some((id) => !members.has(id))) {
-    issues.push({
-      path: ISSUE_PATHS.participants,
-      message: 'Someone in this split is not a member of this space',
-    });
-  } else {
-    participantsOk = true;
+  if (draft.splitMethod !== 'itemized') {
+    if (includedIds.length === 0) {
+      issues.push({ path: ISSUE_PATHS.participants, message: 'Choose at least one person to split with' });
+    } else if (includedIds.some((id) => !members.has(id))) {
+      issues.push({
+        path: ISSUE_PATHS.participants,
+        message: 'Someone in this split is not a member of this space',
+      });
+    } else {
+      participantsOk = true;
+    }
   }
 
   let split: SplitSpec | null = null;
-  if (basePaise !== null && participantsOk) {
+  if (draft.splitMethod === 'itemized') {
+    // Itemized lines carry their own participant lists; the shared list seeds new items.
+    const items: ExpenseItemInput[] = [];
+    let itemsOk = true;
+    if (draft.items.length === 0) {
+      issues.push({ path: ISSUE_PATHS.items, message: 'Add at least one item' });
+      itemsOk = false;
+    }
+    draft.items.forEach((item, index) => {
+      const name = item.name.trim();
+      if (name.length === 0) {
+        itemsOk = false;
+        issues.push({ path: itemPath(index, 'name'), message: 'Give the item a name' });
+      } else if (name.length > 120) {
+        itemsOk = false;
+        issues.push({ path: itemPath(index, 'name'), message: 'Keep item names to 120 characters or fewer' });
+      }
+      const itemAmountParsed = parseAmountToPaise(item.amount);
+      if (!itemAmountParsed.ok) {
+        itemsOk = false;
+        issues.push({
+          path: itemPath(index, 'amount'),
+          message: itemAmountParsed.code === 'empty' ? 'Enter an item amount' : itemAmountParsed.message,
+        });
+      }
+      const ids = uniqueIds(item.participantIds);
+      if (ids.length === 0) {
+        itemsOk = false;
+        issues.push({ path: itemPath(index, 'participants'), message: 'Choose who shared this item' });
+      } else if (ids.some((id) => !members.has(id))) {
+        itemsOk = false;
+        issues.push({ path: itemPath(index, 'participants'), message: 'Someone on this item is not a member of this space' });
+      }
+      if (!itemAmountParsed.ok || ids.length === 0) return;
+      if (item.ruleMethod === 'custom') {
+        const amounts: Record<string, bigint> = {};
+        let parsedAll = true;
+        let sum = 0n;
+        for (const id of ids) {
+          const parsed = parseAmountToPaise(item.custom[id] ?? '');
+          if (!parsed.ok) {
+            parsedAll = false;
+            issues.push({
+              path: itemPath(index, 'rule'),
+              message: parsed.code === 'empty' ? 'Enter an amount, or 0, for everyone' : parsed.message,
+            });
+          } else {
+            amounts[id] = parsed.paise;
+            sum += parsed.paise;
+          }
+        }
+        if (parsedAll && sum !== itemAmountParsed.paise) {
+          parsedAll = false;
+          issues.push({
+            path: itemPath(index, 'rule'),
+            message: customMismatchMessage(itemAmountParsed.paise, sum, ctx.currency),
+          });
+        }
+        if (!parsedAll) {
+          itemsOk = false;
+          return;
+        }
+        items.push({ name, amountPaise: itemAmountParsed.paise, participantIds: ids, rule: { method: 'custom', amounts } });
+      } else {
+        items.push({ name, amountPaise: itemAmountParsed.paise, participantIds: ids });
+      }
+    });
+    if (itemsOk && basePaise !== null) {
+      // Let computeExpense validate the item sum and rule inputs too.
+      split = { method: 'itemized', items };
+    } else if (itemsOk) {
+      split = { method: 'itemized', items };
+    }
+  } else if (basePaise !== null && participantsOk) {
     if (draft.splitMethod === 'equal') {
       split = { method: 'equal', participantIds: includedIds };
     } else if (draft.splitMethod === 'custom') {
@@ -496,19 +754,109 @@ export function evaluateExpenseDraft(
     }
   }
 
+  // Participant ids for exact charge allocation: item participants for itemized, else included.
+  const splitIds =
+    draft.splitMethod === 'itemized'
+      ? uniqueIds(draft.items.flatMap((item) => item.participantIds))
+      : includedIds;
+
+  // ---------- charges ----------
+  const charges: ChargeInput[] = [];
+  let chargesTotal = 0n;
+  let chargesOk = true;
+  draft.charges.forEach((charge, index) => {
+    const label = charge.label.trim();
+    if (label.length > 60) {
+      chargesOk = false;
+      issues.push({ path: chargePath(index, 'label'), message: 'Keep charge labels to 60 characters or fewer' });
+    }
+    const parsed = parseAmountToPaise(charge.amount);
+    if (!parsed.ok) {
+      chargesOk = false;
+      issues.push({
+        path: chargePath(index, 'amount'),
+        message: parsed.code === 'empty' ? 'Enter an amount' : parsed.message,
+      });
+      return;
+    }
+    if (parsed.paise <= 0n) {
+      chargesOk = false;
+      issues.push({ path: chargePath(index, 'amount'), message: 'Enter an amount greater than zero' });
+      return;
+    }
+    const signed = charge.kind === 'discount' ? -parsed.paise : parsed.paise;
+    chargesTotal += signed;
+    if (charge.allocation === 'exact') {
+      const exact = parseExactChargeMap(charge.exact, splitIds, signed, ctx.currency, index, issues);
+      if (!exact.ok) {
+        chargesOk = false;
+        return;
+      }
+      const exactAmounts: Record<string, bigint> = {};
+      for (const [id, amount] of Object.entries(exact.amounts)) {
+        exactAmounts[id] = charge.kind === 'discount' ? -amount : amount;
+      }
+      charges.push({
+        kind: charge.kind,
+        label,
+        amountPaise: signed,
+        allocation: 'exact',
+        exactAmounts,
+      });
+    } else {
+      charges.push({
+        kind: charge.kind,
+        label,
+        amountPaise: signed,
+        allocation: charge.allocation,
+      });
+    }
+  });
+
+  // ---------- payer amounts (need total) ----------
+  let payers: PayerInput[] | null = null;
+  if (payersOk && basePaise !== null && chargesOk) {
+    const total = basePaise + chargesTotal;
+    if (extras.length === 0) {
+      payers = [{ userId: draft.payerId, amountPaise: total }];
+    } else {
+      const extraSum = extras.reduce((acc, entry) => acc + entry.paise, 0n);
+      const remainder = total - extraSum;
+      if (remainder <= 0n) {
+        issues.push({
+          path: ISSUE_PATHS.payer,
+          message:
+            extraSum === total
+              ? 'Other payers cover the whole total — leave at least some for you'
+              : `Other payers are over the total by ${formatPaise(-remainder, { currency: ctx.currency })}`,
+        });
+      } else {
+        payers = [
+          { userId: draft.payerId, amountPaise: remainder },
+          ...extras.map((entry) => ({ userId: entry.userId, amountPaise: entry.paise })),
+        ];
+      }
+    }
+  }
+
   let preview: ExpensePreview | null = null;
-  if (split && basePaise !== null && payerValid) {
+  if (split && basePaise !== null && payers) {
     const input: ExpenseInput = {
       baseAmountPaise: basePaise,
       split,
-      payers: [{ userId: draft.payerId, amountPaise: basePaise }],
+      charges: chargesOk ? charges : [],
+      payers,
     };
     const result = computeExpense(input);
     if (result.ok) {
       preview = result;
     } else {
+      // Avoid piling duplicate messages onto a field that already has one.
       for (const err of result.errors) {
-        issues.push({ path: splitErrorPath(err), message: err.message });
+        const path = splitErrorPath(err);
+        if (!issues.some((existing) => existing.path === path && existing.message === err.message)) {
+          issues.push({ path, message: err.message });
+        }
       }
     }
   }
@@ -516,8 +864,102 @@ export function evaluateExpenseDraft(
   return { ok: issues.length === 0 && preview !== null, basePaise, preview, issues };
 }
 
+function splitParticipantIds(draft: ExpenseDraft): string[] {
+  if (draft.splitMethod === 'itemized') {
+    return uniqueIds(draft.items.flatMap((item) => item.participantIds));
+  }
+  return uniqueIds(draft.includedIds);
+}
+
+function buildChargePayloads(draft: ExpenseDraft): NonNullable<ExpensePayload['charges']> {
+  const ids = splitParticipantIds(draft);
+  return draft.charges.map((charge) => {
+    const parsed = parseAmountToPaise(charge.amount);
+    if (!parsed.ok || parsed.paise <= 0n) throw new Error('invalid_expense_draft');
+    const signed = charge.kind === 'discount' ? -parsed.paise : parsed.paise;
+    const allocationConfig: Record<string, string> = {};
+    if (charge.allocation === 'exact') {
+      let sum = 0n;
+      for (const id of ids) {
+        const text = (charge.exact[id] ?? '').trim();
+        if (!text) continue;
+        const value = parseAmountToPaise(text);
+        if (!value.ok) throw new Error('invalid_expense_draft');
+        sum += value.paise;
+        if (value.paise > 0n) {
+          allocationConfig[id] = (signed < 0n ? -value.paise : value.paise).toString();
+        }
+      }
+      const abs = signed < 0n ? -signed : signed;
+      if (sum !== abs) throw new Error('invalid_expense_draft');
+    }
+    return {
+      kind: charge.kind,
+      label: charge.label.trim(),
+      amount_paise: signed.toString(),
+      allocation: charge.allocation,
+      allocation_config: allocationConfig,
+    };
+  });
+}
+
+function buildItemPayloads(draft: ExpenseDraft): NonNullable<ExpensePayload['items']> {
+  return draft.items.map((item) => {
+    const name = item.name.trim();
+    const parsed = parseAmountToPaise(item.amount);
+    const ids = uniqueIds(item.participantIds);
+    if (name.length === 0 || name.length > 120 || !parsed.ok || ids.length === 0) {
+      throw new Error('invalid_expense_draft');
+    }
+    if (item.ruleMethod === 'custom') {
+      const amounts: Record<string, string> = {};
+      let sum = 0n;
+      for (const id of ids) {
+        const value = parseAmountToPaise(item.custom[id] ?? '');
+        if (!value.ok) throw new Error('invalid_expense_draft');
+        amounts[id] = value.paise.toString();
+        sum += value.paise;
+      }
+      if (sum !== parsed.paise) throw new Error('invalid_expense_draft');
+      return {
+        name,
+        amount_paise: parsed.paise.toString(),
+        participant_ids: ids,
+        rule: { method: 'custom' as const, amounts },
+      };
+    }
+    return {
+      name,
+      amount_paise: parsed.paise.toString(),
+      participant_ids: ids,
+      rule: { method: 'equal' as const },
+    };
+  });
+}
+
+function buildPayersPayload(
+  draft: ExpenseDraft,
+  totalPaise: bigint,
+): ExpensePayload['payers'] {
+  if (draft.extraPayers.length === 0) {
+    return [{ user_id: draft.payerId, amount_paise: totalPaise.toString() }];
+  }
+  let extraSum = 0n;
+  const extras: ExpensePayload['payers'] = [];
+  for (const extra of draft.extraPayers) {
+    const parsed = parseAmountToPaise(extra.amount);
+    if (!parsed.ok || parsed.paise <= 0n) throw new Error('invalid_expense_draft');
+    extraSum += parsed.paise;
+    extras.push({ user_id: extra.userId, amount_paise: parsed.paise.toString() });
+  }
+  const remainder = totalPaise - extraSum;
+  if (remainder <= 0n) throw new Error('invalid_expense_draft');
+  return [{ user_id: draft.payerId, amount_paise: remainder.toString() }, ...extras];
+}
+
 /** `split_config` JSON for the RPC, or null when the draft's split inputs are incomplete. */
 export function buildSplitConfig(draft: ExpenseDraft): Record<string, unknown> | null {
+  if (draft.splitMethod === 'itemized') return {};
   const ids = uniqueIds(draft.includedIds);
   if (ids.length === 0) return null;
   if (draft.splitMethod === 'equal') return { participants: ids };
@@ -567,6 +1009,9 @@ export function buildExpensePayload(
     throw new Error('invalid_expense_draft');
   }
   const description = draft.description.trim();
+  const charges = buildChargePayloads(draft);
+  const chargesTotal = charges.reduce((acc, charge) => acc + BigInt(charge.amount_paise), 0n);
+  const totalPaise = amount.paise + chargesTotal;
   const payload: ExpensePayload = {
     space_id: ctx.spaceId,
     title: draft.title.trim(),
@@ -577,11 +1022,13 @@ export function buildExpensePayload(
     base_amount_paise: amount.paise.toString(),
     split_method: draft.splitMethod,
     split_config: splitConfig,
-    payers: [{ user_id: draft.payerId, amount_paise: amount.paise.toString() }],
+    payers: buildPayersPayload(draft, totalPaise),
     original_currency: null,
     original_amount_paise: null,
     fx_rate: null,
   };
+  if (charges.length > 0) payload.charges = charges;
+  if (draft.splitMethod === 'itemized') payload.items = buildItemPayloads(draft);
   if (draft.fxEnabled) {
     const currency = draft.originalCurrency.trim().toUpperCase();
     const orig = parseAmountToPaise(draft.originalAmount);
@@ -608,15 +1055,10 @@ export function buildExpensePayload(
 }
 
 /**
- * Expenses our simple editor can safely round-trip. Itemized splits, extra charges and
- * multiple payers are created by other clients/API only — editing them here would silently
- * drop information, so the UI offers view + void instead.
+ * Every expense we can load is now editable (including itemized lines, charges and
+ * multiple payers); `draftFromExpense` reconstructs an equivalent draft.
  */
-export function isSimplyEditable(detail: ExpenseDetail): boolean {
-  const { expense, payers, items, charges } = detail;
-  if (expense.split_method === 'itemized' || items.length > 0) return false;
-  if (charges.length > 0) return false;
-  if (payers.length > 1) return false;
+export function isSimplyEditable(_detail: ExpenseDetail): boolean {
   return true;
 }
 
@@ -647,8 +1089,49 @@ export const voidReasonSchema = z
   .trim()
   .max(300, 'Keep the reason to 300 characters or fewer');
 
+/** Rebuild an equivalent per-user split when an item's stored rule is percentage/shares. */
+function itemCustomShares(
+  item: ExpenseDetail['items'][number],
+  ids: string[],
+): Record<string, string> {
+  const amount = toBigInt(item.amount_paise);
+  const config = (item.split_config ?? {}) as Record<string, unknown>;
+  if (amount <= 0n) {
+    return Object.fromEntries(ids.map((id) => [id, '0']));
+  }
+  let spec: SplitSpec | null = null;
+  if (item.split_method === 'custom') {
+    const raw = (config.shares ?? config.amounts ?? {}) as Record<string, unknown>;
+    const shares: Record<string, bigint> = {};
+    for (const id of ids) shares[id] = toBigInt(String(raw[id] ?? '0'));
+    spec = { method: 'custom', shares };
+  } else if (item.split_method === 'percentage') {
+    const raw = (config.percentages_bp ?? config.percentagesBp ?? {}) as Record<string, unknown>;
+    const percentagesBp: Record<string, number> = {};
+    for (const id of ids) percentagesBp[id] = Number(raw[id] ?? 0);
+    spec = { method: 'percentage', percentagesBp };
+  } else if (item.split_method === 'shares') {
+    const raw = (config.weights ?? {}) as Record<string, unknown>;
+    const weights: Record<string, number> = {};
+    for (const id of ids) weights[id] = Number(raw[id] ?? 0);
+    spec = { method: 'shares', weights };
+  }
+  if (spec) {
+    const result = computeExpense({
+      baseAmountPaise: amount,
+      split: spec,
+      payers: [{ userId: ids[0]!, amountPaise: amount }],
+    });
+    if (result.ok) {
+      const shares = new Map(result.shares.map((share) => [share.userId, share.sharePaise]));
+      return Object.fromEntries(ids.map((id) => [id, paiseToInput(shares.get(id) ?? 0n)]));
+    }
+  }
+  return evenCustomAmounts(ids, amount);
+}
+
 export function draftFromExpense(detail: ExpenseDetail): ExpenseDraft {
-  const { expense, payers, participants } = detail;
+  const { expense, payers, participants, items, itemParticipants, charges } = detail;
   const includedIds = uniqueIds(participants.map((p) => p.user_id));
   const custom: Record<string, string> = {};
   const weights: Record<string, string> = {};
@@ -656,8 +1139,61 @@ export function draftFromExpense(detail: ExpenseDetail): ExpenseDraft {
     custom[participant.user_id] = paiseToInput(baseShareOf(participant));
     weights[participant.user_id] = '1';
   }
-  const splitMethod: ExpenseSplitMethod = expense.split_method === 'equal' ? 'equal' : 'custom';
+  const isItemized = expense.split_method === 'itemized' || items.length > 0;
+  const splitMethod: ExpenseSplitMethod = isItemized
+    ? 'itemized'
+    : expense.split_method === 'equal'
+      ? 'equal'
+      : 'custom';
   const occurred = new Date(expense.occurred_at);
+  const orderedPayers = [...payers].sort((a, b) => {
+    const diff = toBigInt(b.amount_paise) - toBigInt(a.amount_paise);
+    return diff > 0n ? 1 : diff < 0n ? -1 : a.user_id.localeCompare(b.user_id);
+  });
+  const extraPayers = orderedPayers
+    .slice(1)
+    .map((payer) => ({ userId: payer.user_id, amount: paiseToInput(payer.amount_paise) }));
+  const orderedItems = [...items].sort((a, b) => Number(a.position) - Number(b.position));
+  const itemDrafts: ExpenseItemDraft[] = orderedItems.map((item) => {
+    const explicit = uniqueIds(
+      itemParticipants.filter((entry) => entry.item_id === item.id).map((entry) => entry.user_id),
+    );
+    const ids = explicit.length > 0 ? explicit : includedIds;
+    if (item.split_method === 'equal') {
+      return {
+        name: item.name,
+        amount: paiseToInput(item.amount_paise),
+        participantIds: ids,
+        ruleMethod: 'equal',
+        custom: {},
+      };
+    }
+    return {
+      name: item.name,
+      amount: paiseToInput(item.amount_paise),
+      participantIds: ids,
+      ruleMethod: 'custom',
+      custom: itemCustomShares(item, ids),
+    };
+  });
+  const orderedCharges = [...charges].sort((a, b) => Number(a.position) - Number(b.position));
+  const chargeDrafts: ExpenseChargeDraft[] = orderedCharges.map((charge) => {
+    const exact: Record<string, string> = {};
+    if (charge.allocation === 'exact' && charge.allocation_config) {
+      for (const [userId, value] of Object.entries(charge.allocation_config)) {
+        const amount = toBigInt(String(value));
+        exact[userId] = paiseToInput(amount < 0n ? -amount : amount);
+      }
+    }
+    const rawAmount = toBigInt(charge.amount_paise);
+    return {
+      kind: charge.kind,
+      label: charge.label ?? '',
+      amount: paiseToInput(rawAmount < 0n ? -rawAmount : rawAmount),
+      allocation: charge.allocation,
+      exact,
+    };
+  });
   return {
     amount: paiseToInput(expense.base_amount_paise),
     title: expense.title,
@@ -667,12 +1203,15 @@ export function draftFromExpense(detail: ExpenseDetail): ExpenseDraft {
       ? expense.payment_method
       : 'other',
     occurredAt: localDateTimeValue(occurred),
-    payerId: payers[0]?.user_id ?? expense.created_by,
+    payerId: orderedPayers[0]?.user_id ?? expense.created_by,
+    extraPayers,
     splitMethod,
     includedIds,
     custom,
     percentages: {},
     weights,
+    charges: chargeDrafts,
+    items: itemDrafts,
     fxEnabled:
       expense.original_currency !== null &&
       expense.original_amount_paise !== null &&

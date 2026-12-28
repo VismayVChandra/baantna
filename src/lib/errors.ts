@@ -174,6 +174,18 @@ const RPC_MESSAGES: Record<string, string> = {
   invalid_challenge_dates: 'The challenge end date must be on or after the start date.',
 
   invalid_expense: 'That expense does not look valid.',
+  invalid_expense_draft: 'Some expense details are incomplete or invalid.',
+  invalid_receipt_path: 'That receipt attachment did not look right. Please upload it again.',
+  invalid_receipt_file: 'Choose a JPG, PNG or WebP receipt image.',
+  receipt_too_large: 'Receipt images must be 5 MB or smaller.',
+  receipt_upload_failed: 'We could not upload that receipt. Please try again.',
+  invalid_reaction: 'That reaction is not available.',
+  invalid_flag_reason: 'Give a reason of 1 to 500 characters.',
+  flag_already_open: 'You already have an open flag on this expense.',
+  flag_not_found: 'That flag could not be found.',
+  flag_not_open: 'This flag has already been resolved or dismissed.',
+  resolution_too_long: 'Keep the resolution note to 500 characters or fewer.',
+  invalid_refund_amount: 'Enter a refund amount up to the expense total.',
   unknown_error: 'Something went wrong. Please try again.',
 };
 

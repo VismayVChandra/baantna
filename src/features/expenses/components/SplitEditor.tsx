@@ -63,7 +63,7 @@ export function SplitEditor({
       <div
         role="group"
         aria-label="Split method"
-        className="grid grid-cols-4 gap-1 rounded-lg border border-border bg-surface-2 p-1"
+        className="grid grid-cols-5 gap-1 rounded-lg border border-border bg-surface-2 p-1"
       >
         {EDITABLE_SPLIT_METHODS.map((option) => {
           const optionMeta = splitMethodMeta(option);
@@ -77,7 +77,7 @@ export function SplitEditor({
               aria-pressed={selected}
               onClick={() => onMethodChange(option)}
               className={cn(
-                'inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md px-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal',
+                'inline-flex min-h-11 items-center justify-center gap-1 rounded-md px-1 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal sm:px-2 sm:text-sm',
                 selected
                   ? 'bg-surface text-ink shadow-sm ring-1 ring-border'
                   : 'text-ink-muted hover:text-ink',
@@ -91,7 +91,11 @@ export function SplitEditor({
       </div>
       <p className="text-xs leading-relaxed text-ink-muted">{meta.hint}</p>
 
-      {people.length === 0 ? (
+      {method === 'itemized' ? (
+        <p className="rounded-md border border-dashed border-border bg-surface-2/40 px-4 py-3 text-sm text-ink-muted">
+          Add each item and pick who shared it below.
+        </p>
+      ) : people.length === 0 ? (
         <p className="rounded-md border border-dashed border-border bg-surface-2/40 px-4 py-3 text-sm text-ink-muted">
           Choose at least one person above to set up the split.
         </p>

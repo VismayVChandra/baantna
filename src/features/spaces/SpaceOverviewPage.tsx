@@ -24,6 +24,7 @@ import { formatPaise } from '../../lib/finance/money';
 import { cn } from '../../lib/utils';
 import { ExpenseFeed } from '../expenses/components/ExpenseFeed';
 import { ExpenseSheet } from '../expenses/components/ExpenseSheet';
+import { NeedsAttentionCard } from '../expenses/components/NeedsAttentionCard';
 import { MembersCard } from './components/MembersCard';
 import { InviteSheet } from './components/InviteSheet';
 import { formatRelativeTime, formatTripDateRange } from './format';
@@ -193,6 +194,12 @@ export default function SpaceOverviewPage() {
           onInvite={() => setInviteOpen(true)}
         />
 
+        {isManager && (
+          <div className="mt-6 max-w-4xl">
+            <NeedsAttentionCard spaceId={space.id} members={members} currentUserId={user.id} />
+          </div>
+        )}
+
         {sheets}
       </>
     );
@@ -328,6 +335,10 @@ export default function SpaceOverviewPage() {
               )}
             </CardContent>
           </Card>
+        )}
+
+        {isManager && (
+          <NeedsAttentionCard spaceId={space.id} members={members} currentUserId={user.id} />
         )}
 
         <ExpenseFeed

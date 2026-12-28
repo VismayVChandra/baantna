@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { Archive, ArrowLeft, Receipt } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
@@ -5,16 +6,18 @@ import { toast } from 'sonner';
 import { useAuth } from '../../app/auth-context';
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent } from '../../components/ui/Card';
+import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { buttonVariants } from '../../components/ui/button-variants';
 import { friendlyError } from '../../lib/errors';
 import { useSpace, useSpaceMembers } from '../spaces/queries';
 import type { SpaceMemberProfile, SpaceRow } from '../spaces/types';
-import { ExpenseForm } from './components/ExpenseForm';
+import { ExpenseForm, type ReceiptSubmission } from './components/ExpenseForm';
 import { newExpenseDraft } from './expenseSchemas';
-import { useCreateExpense, useSpaceFeed } from './queries';
-import type { ExpensePayload } from './types';
+import { findDuplicateExpense, useCreateExpense, useSpaceFeed } from './queries';
+import { saveExpenseReceipt } from './receiptUpload';
+import type { DuplicateCheckResult, ExpensePayload } from './types';
 
 const BACK_LINK_CLASS =
   'mb-3 inline-flex items-center gap-1.5 rounded-sm text-sm font-medium text-ink-muted transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal';
@@ -166,6 +169,7 @@ function NewExpenseContent({
   userId: string;
 }) {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const createExpense = useCreateExpense(space.id);
   const feedQuery = useSpaceFeed(space.id);
   const [initialDraft] = useState(() =>
@@ -176,11 +180,46 @@ function NewExpenseContent({
         .map((member) => member.user_id),
     }),
   );
+  const [pendingDuplicate, setPendingDuplicate] = useState<{
+    payload: ExpensePayload;
+    receipt?: ReceiptSubmission;
+    info: DuplicateCheckResult;
+  } | null>(null);
+  const [duplicateBusy, setDuplicateBusy] = useState(false);
 
-  const handleSubmit = async (payload: ExpensePayload) => {
-    await createExpense.mutateAsync(payload);
-    toast.success('Expense added');
+  const persist = async (payload: ExpensePayload, receipt?: ReceiptSubmission) => {
+    const result = await createExpense.mutateAsync(payload);
+    if (receipt) {
+      try {
+        await saveExpenseReceipt({
+          spaceId: space.id,
+          expenseId: result.id,
+          expectedVersion: result.version,
+          receipt,
+        });
+        void queryClient.invalidateQueries({ queryKey: ['space', space.id] });
+        void queryClient.invalidateQueries({ queryKey: ['expense'] });
+      } catch (err) {
+        toast.error(`Expense saved, but the receipt failed: ${friendlyError(err)}`);
+      }
+    }
+    toast.success(result.idempotent_replay ? 'Expense was already saved' : 'Expense added');
     navigate(`/app/spaces/${space.id}`);
+  };
+
+  const handleSubmit = async (payload: ExpensePayload, receipt?: ReceiptSubmission) => {
+    // The duplicate check is a soft warning; a failed check must never block saving.
+    let duplicate: DuplicateCheckResult;
+    try {
+      duplicate = await findDuplicateExpense(payload);
+    } catch {
+      duplicate = { duplicate: false };
+    }
+    if (duplicate.duplicate) {
+      setPendingDuplicate({ payload, receipt, info: duplicate });
+      return;
+    }
+    await persist(payload, receipt);
   };
 
   return (
@@ -216,6 +255,32 @@ function NewExpenseContent({
           balances on every device.
         </p>
       </div>
+      {pendingDuplicate && (
+        <ConfirmDialog
+          open
+          onClose={() => {
+            if (!duplicateBusy) setPendingDuplicate(null);
+          }}
+          title="Looks like a duplicate"
+          description={`You may have already added “${pendingDuplicate.info.title ?? pendingDuplicate.payload.title}” with the same amount and payer in the last 24 hours.`}
+          confirmLabel="Add anyway"
+          cancelLabel="Go back"
+          loading={duplicateBusy}
+          onConfirm={() => {
+            setDuplicateBusy(true);
+            void persist(pendingDuplicate.payload, pendingDuplicate.receipt)
+              .catch((err) => toast.error(friendlyError(err)))
+              .finally(() => {
+                setDuplicateBusy(false);
+                setPendingDuplicate(null);
+              });
+          }}
+        >
+          <p className="text-sm leading-relaxed text-ink-muted">
+            If this is a different purchase that happens to match, add it anyway.
+          </p>
+        </ConfirmDialog>
+      )}
     </>
   );
 }

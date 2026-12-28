@@ -9,15 +9,25 @@ import { requireSupabase, supabase } from '../../lib/supabase';
 import { spaceKeys } from '../spaces/queries';
 import type {
   CreateExpenseResult,
+  DuplicateCheckResult,
+  ExpenseAuditEntry,
   ExpenseComment,
   ExpenseCommentInput,
   ExpenseDetail,
+  ExpenseFlag,
   ExpenseItemParticipant,
   ExpensePayer,
   ExpenseParticipant,
   ExpensePayload,
+  ExpenseReaction,
+  ExpenseReactionEmoji,
   ExpenseRow,
   FeedExpense,
+  FlaggedExpense,
+  RefundExpenseInput,
+  RefundExpenseResult,
+  SetReceiptResult,
+  ToggleReactionResult,
   UpdateExpenseInput,
   UpdateExpenseResult,
   VoidExpenseInput,
@@ -29,6 +39,9 @@ export const expenseKeys = {
   feed: (spaceId: string) => ['space', spaceId, 'feed'] as const,
   detail: (expenseId: string) => ['expense', expenseId] as const,
   detailPrefix: ['expense'] as const,
+  audit: (expenseId: string) => ['expense', expenseId, 'audit'] as const,
+  flags: (spaceId: string) => ['space', spaceId, 'flags'] as const,
+  receipts: (path: string) => ['expense', 'receipt', path] as const,
 };
 
 const EXPENSE_COLUMNS =
@@ -118,36 +131,51 @@ export function useExpenseDetail(expenseId: string | undefined) {
       if (!expenseData) return null;
       const expense = expenseData as ExpenseRow;
 
-      const [payersRes, participantsRes, itemsRes, chargesRes, commentsRes] = await Promise.all([
-        client
-          .from('expense_payers')
-          .select('expense_id, user_id, amount_paise')
-          .eq('expense_id', expense.id),
-        client
-          .from('expense_participants')
-          .select('expense_id, user_id, share_paise, breakdown')
-          .eq('expense_id', expense.id),
-        client
-          .from('expense_items')
-          .select('id, expense_id, name, quantity, amount_paise, position, split_method, split_config')
-          .eq('expense_id', expense.id)
-          .order('position', { ascending: true }),
-        client
-          .from('expense_charges')
-          .select('id, expense_id, kind, label, amount_paise, allocation, allocation_config, position')
-          .eq('expense_id', expense.id)
-          .order('position', { ascending: true }),
-        client
-          .from('expense_comments')
-          .select('id, expense_id, user_id, body, created_at, edited_at')
-          .eq('expense_id', expense.id)
-          .order('created_at', { ascending: true }),
-      ]);
+      const [payersRes, participantsRes, itemsRes, chargesRes, commentsRes, reactionsRes, flagsRes] =
+        await Promise.all([
+          client
+            .from('expense_payers')
+            .select('expense_id, user_id, amount_paise')
+            .eq('expense_id', expense.id),
+          client
+            .from('expense_participants')
+            .select('expense_id, user_id, share_paise, breakdown')
+            .eq('expense_id', expense.id),
+          client
+            .from('expense_items')
+            .select('id, expense_id, name, quantity, amount_paise, position, split_method, split_config')
+            .eq('expense_id', expense.id)
+            .order('position', { ascending: true }),
+          client
+            .from('expense_charges')
+            .select('id, expense_id, kind, label, amount_paise, allocation, allocation_config, position')
+            .eq('expense_id', expense.id)
+            .order('position', { ascending: true }),
+          client
+            .from('expense_comments')
+            .select('id, expense_id, user_id, body, created_at, edited_at')
+            .eq('expense_id', expense.id)
+            .order('created_at', { ascending: true }),
+          client
+            .from('expense_reactions')
+            .select('expense_id, user_id, emoji, created_at')
+            .eq('expense_id', expense.id)
+            .order('created_at', { ascending: true }),
+          client
+            .from('expense_flags')
+            .select(
+              'id, expense_id, flagged_by, reason, status, resolved_by, resolved_at, resolution, created_at',
+            )
+            .eq('expense_id', expense.id)
+            .order('created_at', { ascending: false }),
+        ]);
       if (payersRes.error) throw payersRes.error;
       if (participantsRes.error) throw participantsRes.error;
       if (itemsRes.error) throw itemsRes.error;
       if (chargesRes.error) throw chargesRes.error;
       if (commentsRes.error) throw commentsRes.error;
+      if (reactionsRes.error) throw reactionsRes.error;
+      if (flagsRes.error) throw flagsRes.error;
 
       const items = (itemsRes.data ?? []) as ExpenseDetail['items'];
       let itemParticipants: ExpenseItemParticipant[] = [];
@@ -169,6 +197,8 @@ export function useExpenseDetail(expenseId: string | undefined) {
         itemParticipants,
         charges: (chargesRes.data ?? []) as ExpenseDetail['charges'],
         comments: (commentsRes.data ?? []) as ExpenseComment[],
+        reactions: (reactionsRes.data ?? []) as ExpenseReaction[],
+        flags: (flagsRes.data ?? []) as ExpenseFlag[],
       };
     },
   });
@@ -239,6 +269,168 @@ export function useAddExpenseComment(spaceId: string, expenseId: string) {
   });
 }
 
+export function useSetExpenseReceipt(spaceId: string, expenseId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: {
+      receiptPath: string | null;
+      expectedVersion: number;
+    }): Promise<SetReceiptResult> => {
+      const client = requireSupabase();
+      const { data, error } = await client.rpc('set_expense_receipt', {
+        p_expense_id: expenseId,
+        p_receipt_path: input.receiptPath,
+        p_expected_version: input.expectedVersion,
+      });
+      if (error) throw error;
+      return data as SetReceiptResult;
+    },
+    onSuccess: () => invalidateExpenseScope(queryClient, spaceId, expenseId),
+  });
+}
+
+export function useToggleExpenseReaction(expenseId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (emoji: ExpenseReactionEmoji): Promise<ToggleReactionResult> => {
+      const client = requireSupabase();
+      const { data, error } = await client.rpc('toggle_expense_reaction', {
+        p_expense_id: expenseId,
+        p_emoji: emoji,
+      });
+      if (error) throw error;
+      return data as ToggleReactionResult;
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: expenseKeys.detail(expenseId) });
+    },
+  });
+}
+
+export function useCreateExpenseFlag(spaceId: string, expenseId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (reason: string): Promise<ExpenseFlag> => {
+      const client = requireSupabase();
+      const { data, error } = await client.rpc('create_expense_flag', {
+        p_expense_id: expenseId,
+        p_reason: reason,
+      });
+      if (error) throw error;
+      return data as ExpenseFlag;
+    },
+    onSuccess: () => {
+      invalidateExpenseScope(queryClient, spaceId, expenseId);
+      void queryClient.invalidateQueries({ queryKey: expenseKeys.flags(spaceId) });
+    },
+  });
+}
+
+export function useResolveExpenseFlag(spaceId: string, expenseId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: {
+      flagId: string;
+      resolution: string;
+      dismiss: boolean;
+    }): Promise<ExpenseFlag> => {
+      const client = requireSupabase();
+      const { data, error } = await client.rpc('resolve_expense_flag', {
+        p_flag_id: input.flagId,
+        p_resolution: input.resolution,
+        p_dismiss: input.dismiss,
+      });
+      if (error) throw error;
+      return data as ExpenseFlag;
+    },
+    onSuccess: () => {
+      invalidateExpenseScope(queryClient, spaceId, expenseId);
+      void queryClient.invalidateQueries({ queryKey: expenseKeys.flags(spaceId) });
+    },
+  });
+}
+
+export function useRefundExpense(spaceId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: RefundExpenseInput): Promise<RefundExpenseResult> => {
+      const client = requireSupabase();
+      const { data, error } = await client.rpc('refund_expense', {
+        p_expense_id: input.expenseId,
+        p_amount_paise: input.amountPaise,
+        p_expected_version: input.expectedVersion,
+        p_note: input.note,
+      });
+      if (error) throw error;
+      return data as RefundExpenseResult;
+    },
+    onSuccess: (_result, input) =>
+      invalidateExpenseScope(queryClient, spaceId, input.expenseId),
+  });
+}
+
+/** Soft duplicate check before create_expense (same title + amount + payers within 24h). */
+export async function findDuplicateExpense(payload: ExpensePayload): Promise<DuplicateCheckResult> {
+  const client = requireSupabase();
+  const { data, error } = await client.rpc('find_duplicate_expense', { p_payload: payload });
+  if (error) throw error;
+  return data as DuplicateCheckResult;
+}
+
+/** Edit-history entries for an expense (from the audit log). */
+export function useExpenseAudit(expenseId: string | undefined, enabled = true) {
+  return useQuery({
+    queryKey: expenseKeys.audit(expenseId ?? 'none'),
+    enabled: Boolean(expenseId && supabase && enabled),
+    queryFn: async (): Promise<ExpenseAuditEntry[]> => {
+      const client = requireSupabase();
+      const { data, error } = await client
+        .from('transaction_audit_logs')
+        .select('id, actor_id, space_id, entity_type, entity_id, action, before, after, created_at')
+        .eq('entity_type', 'expense')
+        .eq('entity_id', expenseId)
+        .order('created_at', { ascending: false })
+        .limit(100);
+      if (error) throw error;
+      return (data ?? []) as ExpenseAuditEntry[];
+    },
+  });
+}
+
+/** Open flags in a space with their expense summary (for owners/admins). */
+export function useOpenSpaceFlags(spaceId: string | undefined, enabled = true) {
+  return useQuery({
+    queryKey: expenseKeys.flags(spaceId ?? 'none'),
+    enabled: Boolean(spaceId && supabase && enabled),
+    queryFn: async (): Promise<FlaggedExpense[]> => {
+      const client = requireSupabase();
+      // Filter through the expense join so the 50-row cap applies within this space,
+      // not across every space the user belongs to.
+      const { data: flagRows, error } = await client
+        .from('expense_flags')
+        .select(
+          'id, expense_id, flagged_by, reason, status, resolved_by, resolved_at, resolution, created_at, expenses!inner(id, title, amount_paise, currency, status, space_id)',
+        )
+        .eq('status', 'open')
+        .eq('expenses.space_id', spaceId)
+        .order('created_at', { ascending: false })
+        .limit(50);
+      if (error) throw error;
+      const rows = (flagRows ?? []) as Array<
+        ExpenseFlag & { expenses: FlaggedExpense['expense'] | FlaggedExpense['expense'][] }
+      >;
+      const out: FlaggedExpense[] = [];
+      for (const row of rows) {
+        const expense = Array.isArray(row.expenses) ? row.expenses[0] : row.expenses;
+        if (!expense) continue;
+        const { expenses: _joined, ...flag } = row;
+        out.push({ flag, expense });
+      }
+      return out;
+    },
+  });
+}
+
 let channelSequence = 0;
 
 /**
@@ -290,9 +482,20 @@ export function useSpaceExpensesRealtime(spaceId: string | undefined) {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'expense_items' }, schedule)
       .on(
         'postgres_changes',
+        { event: '*', schema: 'public', table: 'expense_item_participants' },
+        schedule,
+      )
+      .on(
+        'postgres_changes',
         { event: '*', schema: 'public', table: 'expense_comments' },
         schedule,
       )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'expense_reactions' },
+        schedule,
+      )
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'expense_flags' }, schedule)
       .subscribe((status) => {
         if (status === 'SUBSCRIBED') invalidate();
       });
