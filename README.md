@@ -79,6 +79,14 @@ src/
   features/
     landing/          Public marketing page
     auth/             Login, signup, forgot/reset password, callback, zod schemas
+    money/            My Money dashboard, transactions, categories, opening balance
+    spaces/           Shared spaces, invites, members, roles, covers
+    expenses/         Add/edit expense, feed, detail, comments, splits
+    balances/         Balances, settle-up plan, settlement flows
+    trips/            Trip dashboard, analytics, summary & CSV export
+    goals/            Savings goals, contribute/withdraw, milestones
+    purpose/          Spend With Purpose, wishlist cooling-off, spending insights
+    challenges/       Opt-in financial challenges and check-ins
     notifications/    Notification inbox, bell, unread count, mark-read mutations
     settings/         Profile, notification preferences, appearance, account
   pages/              Join-by-invite, 404, route error, app placeholders (Money, Spaces, Goals)
@@ -112,12 +120,14 @@ docs/                 Architecture & product blueprint (source of truth)
 | Phase 3: Shared Spaces (invites, members/roles, expenses, feed, balances, settlements, notifications) | ✅ Done |
 | Phase 4: Trip management, covers, FX snapshots, trip summary & CSV export | ✅ Done |
 | Phase 5: My Money core (wallet, transactions, categories, dashboard), personal goals & milestone notifications | ✅ Done |
-| Phase 6: Behavioural finance (Spend With Purpose, wishlist, insights, challenges) & fuller spending management | ⏭ Next |
+| Phase 6a: Behavioural finance — Spend With Purpose, wishlist cooling-off, spending insights, challenges | ✅ Done |
+| Phase 6b: Fuller expense entry — itemized/charges/multi-payer UI, receipts, reactions, flags, edit-history UI, refund shortcut | ⏭ Next |
 | Phase 7+: polish, accessibility, offline queue, hardening, deployment | ⏭ Planned |
 
-Phases 0–5 are implemented end-to-end against the real Supabase schema/RPCs (no mock data): auth,
-shared spaces and expenses, settlements, trips, My Money, goals, and notifications. The test suite
-currently has 197 unit tests and 24 database integration tests (PGlite).
+Phases 0–5 and the behavioural-finance half of Phase 6 are implemented end-to-end against the real
+Supabase schema/RPCs (no mock data): auth, shared spaces and expenses, settlements, trips, My Money,
+goals, notifications, Spend With Purpose, wishlist, insights and challenges. The test suite currently
+has 207 unit tests and 24 database integration tests (PGlite).
 
 ## Deploying to production (later)
 

@@ -42,6 +42,10 @@ export const moneyKeys = {
 export function invalidateMoneyAndGoals(queryClient: QueryClient) {
   void queryClient.invalidateQueries({ queryKey: moneyKeys.all });
   void queryClient.invalidateQueries({ queryKey: ['goals'] });
+  // Spending decisions, wishlist and challenges read wallet/goal figures too.
+  void queryClient.invalidateQueries({ queryKey: ['purpose'] });
+  void queryClient.invalidateQueries({ queryKey: ['wishlist'] });
+  void queryClient.invalidateQueries({ queryKey: ['challenges'] });
 }
 
 const TRANSACTION_COLUMNS =

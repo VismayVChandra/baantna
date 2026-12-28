@@ -29,6 +29,10 @@ const LegacySettleRedirect = lazy(() => import('../features/balances/LegacySettl
 const GoalsListPage = lazy(() => import('../features/goals/GoalsListPage'));
 const GoalFormPage = lazy(() => import('../features/goals/GoalFormPage'));
 const GoalDetailPage = lazy(() => import('../features/goals/GoalDetailPage'));
+const WishlistPage = lazy(() => import('../features/purpose/WishlistPage'));
+const SpendWithPurposePage = lazy(() => import('../features/purpose/SpendWithPurposePage'));
+const InsightsPage = lazy(() => import('../features/purpose/InsightsPage'));
+const ChallengesPage = lazy(() => import('../features/challenges/ChallengesPage'));
 const NotificationsPage = lazy(() => import('../features/notifications/NotificationsPage'));
 const SettingsPage = lazy(() => import('../features/settings/SettingsPage'));
 const NotFoundPage = lazy(() => import('../pages/NotFoundPage'));
@@ -70,6 +74,7 @@ export const router = createBrowserRouter([
           { path: 'money/transactions/new', element: <TransactionFormPage /> },
           { path: 'money/transactions/:id/edit', element: <TransactionFormPage /> },
           { path: 'money/categories', element: <CategoriesPage /> },
+          { path: 'money/insights', element: <InsightsPage /> },
           { path: 'spaces', element: <SpacesListPage /> },
           { path: 'spaces/new', element: <CreateSpacePage /> },
           { path: 'spaces/:spaceId', element: <SpaceOverviewPage /> },
@@ -81,6 +86,9 @@ export const router = createBrowserRouter([
           { path: 'spaces/:spaceId/expenses/:expenseId', element: <ExpenseDetailPage /> },
           { path: 'goals', element: <GoalsListPage /> },
           { path: 'goals/new', element: <GoalFormPage /> },
+          { path: 'goals/wishlist', element: <WishlistPage /> },
+          { path: 'goals/purpose', element: <SpendWithPurposePage /> },
+          { path: 'goals/challenges', element: <ChallengesPage /> },
           { path: 'goals/:goalId', element: <GoalDetailPage /> },
           { path: 'goals/:goalId/edit', element: <GoalFormPage /> },
           { path: 'notifications', element: <NotificationsPage /> },

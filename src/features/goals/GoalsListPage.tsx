@@ -1,4 +1,4 @@
-import { Info, Plus, Sparkles, Target } from 'lucide-react';
+import { ArrowRight, Bookmark, Compass, Flag, Info, Plus, Sparkles, Target } from 'lucide-react';
 import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../app/auth-context';
@@ -68,6 +68,60 @@ export default function GoalsListPage() {
           </Link>
         }
       />
+
+      <nav aria-label="Goals and purpose tools" className="mb-8 grid gap-3 sm:grid-cols-3">
+        <Link
+          to="/app/goals/purpose"
+          className="group flex items-start gap-3 rounded-lg border border-border bg-surface p-4 shadow-card transition-colors hover:border-primary-strong/40 hover:bg-surface-2/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal"
+        >
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-success-soft text-success-ink">
+            <Compass className="h-5 w-5" aria-hidden="true" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="flex items-center gap-1 text-sm font-semibold text-ink">
+              Spend with purpose
+              <ArrowRight className="h-3.5 w-3.5 opacity-60 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+            </span>
+            <span className="mt-0.5 block text-xs leading-relaxed text-ink-muted">
+              Pause before a purchase and choose what to do with the money.
+            </span>
+          </span>
+        </Link>
+        <Link
+          to="/app/goals/wishlist"
+          className="group flex items-start gap-3 rounded-lg border border-border bg-surface p-4 shadow-card transition-colors hover:border-primary-strong/40 hover:bg-surface-2/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal"
+        >
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-primary-soft text-primary-strong">
+            <Bookmark className="h-5 w-5" aria-hidden="true" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="flex items-center gap-1 text-sm font-semibold text-ink">
+              Wishlist
+              <ArrowRight className="h-3.5 w-3.5 opacity-60 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+            </span>
+            <span className="mt-0.5 block text-xs leading-relaxed text-ink-muted">
+              Park wants and wait out a cooling-off period before deciding.
+            </span>
+          </span>
+        </Link>
+        <Link
+          to="/app/goals/challenges"
+          className="group flex items-start gap-3 rounded-lg border border-border bg-surface p-4 shadow-card transition-colors hover:border-primary-strong/40 hover:bg-surface-2/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal"
+        >
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-warning-soft text-warning-ink">
+            <Flag className="h-5 w-5" aria-hidden="true" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="flex items-center gap-1 text-sm font-semibold text-ink">
+              Challenges
+              <ArrowRight className="h-3.5 w-3.5 opacity-60 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+            </span>
+            <span className="mt-0.5 block text-xs leading-relaxed text-ink-muted">
+              Gentle, opt-in habits with check-ins — no leaderboards.
+            </span>
+          </span>
+        </Link>
+      </nav>
 
       {goalsQuery.isLoading ? (
         <div aria-hidden="true">

@@ -107,6 +107,9 @@ export default function MoneyDashboardPage() {
           <Link to="/app/money/categories" className={buttonVariants({ variant: 'secondary' })}>
             Categories
           </Link>
+          <Link to="/app/money/insights" className={buttonVariants({ variant: 'secondary' })}>
+            Insights
+          </Link>
         </div>
       </header>
 
