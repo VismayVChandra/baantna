@@ -1,0 +1,47 @@
+{
+  "name": "Baantna — Manage your money. Share your expenses. Spend with purpose.",
+  "short_name": "Baantna",
+  "description": "Track your money, split shared expenses fairly and save with purpose. Works offline for adding new expenses.",
+  "id": "/",
+  "start_url": "/app/money",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#f7f5f0",
+  "theme_color": "#0e1116",
+  "categories": ["finance", "productivity", "lifestyle"],
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Add personal expense",
+      "short_name": "Add expense",
+      "url": "/app/money/transactions/new?type=expense",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Shared spaces",
+      "short_name": "Spaces",
+      "url": "/app/spaces",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ]
+}

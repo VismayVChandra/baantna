@@ -25,13 +25,23 @@ export function Button({
   return (
     <button
       type={type}
-      className={cn(buttonVariants({ variant, size, fullWidth }), className)}
+      className={cn(
+        buttonVariants({ variant, size, fullWidth }),
+        className,
+      )}
       disabled={disabled || loading}
       aria-busy={loading || undefined}
       {...props}
     >
-      {loading && <LoaderCircle aria-hidden="true" className="h-4 w-4 shrink-0 animate-spin" />}
+      {loading && (
+        <LoaderCircle
+          aria-hidden="true"
+          className="h-4 w-4 shrink-0 animate-spin"
+        />
+      )}
       {children}
     </button>
   );
 }
+
+export type { ButtonVariant, ButtonSize };

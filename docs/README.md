@@ -1,6 +1,6 @@
 # Baantna — Architecture & Product Blueprint
 
-> **Status: Phases 0–7a implemented (space analytics, personal CSV export, notification realtime polish).** Product name **Baantna**
+> **Status: Phases 0–7b implemented (space analytics, personal CSV export, notification realtime polish, PWA offline, accessibility, micro-interactions).** Product name **Baantna**
 > (domain `baantna.com` chosen — registrar purchase pending). The docs below remain the source of truth
 > for the architecture; `supabase/migrations/` and `src/` implement them. See the root `README.md` for
 > setup and current status.

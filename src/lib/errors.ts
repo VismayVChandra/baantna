@@ -175,6 +175,8 @@ const RPC_MESSAGES: Record<string, string> = {
 
   invalid_expense: 'That expense does not look valid.',
   invalid_expense_draft: 'Some expense details are incomplete or invalid.',
+  offline_receipt_not_supported:
+    'Receipts need a connection. Remove the receipt to save this expense offline, or try again when you are back online.',
   invalid_receipt_path: 'That receipt attachment did not look right. Please upload it again.',
   invalid_receipt_file: 'Choose a JPG, PNG or WebP receipt image.',
   receipt_too_large: 'Receipt images must be 5 MB or smaller.',

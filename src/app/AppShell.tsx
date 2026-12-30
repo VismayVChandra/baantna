@@ -27,6 +27,7 @@ import { formatPaise } from '../lib/finance/money';
 import { cn } from '../lib/utils';
 import { useAuth } from './auth-context';
 import { ALL_NAV, PRIMARY_NAV, SECONDARY_NAV, type NavItem } from './nav';
+import { OfflineStatusBanner } from './OfflineStatusBanner';
 
 type QuickActionKey = 'personal-expense' | 'income' | 'shared-expense' | 'goal';
 type QuickAddMode = 'menu' | 'spaces' | 'goals';
@@ -141,6 +142,7 @@ export default function AppShell() {
           <div aria-live="polite" className="sr-only">
             {currentSection ? `${currentSection.label} page` : ''}
           </div>
+          <OfflineStatusBanner />
           <Suspense fallback={<PageSkeleton />}>
             <Outlet />
           </Suspense>

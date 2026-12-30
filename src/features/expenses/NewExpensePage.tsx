@@ -11,13 +11,15 @@ import { PageHeader } from '../../components/ui/PageHeader';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { buttonVariants } from '../../components/ui/button-variants';
 import { friendlyError } from '../../lib/errors';
+import { useOnlineStatus } from '../../lib/useOnlineStatus';
 import { useSpace, useSpaceMembers } from '../spaces/queries';
 import type { SpaceMemberProfile, SpaceRow } from '../spaces/types';
 import { ExpenseForm, type ReceiptSubmission } from './components/ExpenseForm';
 import { newExpenseDraft } from './expenseSchemas';
+import { enqueueOfflineExpense, isNetworkError } from './offlineQueue';
 import { findDuplicateExpense, useCreateExpense, useSpaceFeed } from './queries';
 import { saveExpenseReceipt } from './receiptUpload';
-import type { DuplicateCheckResult, ExpensePayload } from './types';
+import type { CreateExpenseResult, DuplicateCheckResult, ExpensePayload } from './types';
 
 const BACK_LINK_CLASS =
   'mb-3 inline-flex items-center gap-1.5 rounded-sm text-sm font-medium text-ink-muted transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal';
@@ -172,6 +174,7 @@ function NewExpenseContent({
   const queryClient = useQueryClient();
   const createExpense = useCreateExpense(space.id);
   const feedQuery = useSpaceFeed(space.id);
+  const online = useOnlineStatus();
   const [initialDraft] = useState(() =>
     newExpenseDraft({
       currentUserId: userId,
@@ -187,8 +190,39 @@ function NewExpenseContent({
   } | null>(null);
   const [duplicateBusy, setDuplicateBusy] = useState(false);
 
+  const saveOffline = (payload: ExpensePayload) => {
+    enqueueOfflineExpense({
+      userId,
+      spaceId: space.id,
+      spaceName: space.name,
+      currency: space.currency,
+      payload,
+    });
+    toast.success('Saved offline — it will sync automatically when you reconnect');
+    navigate(`/app/spaces/${space.id}`);
+  };
+
   const persist = async (payload: ExpensePayload, receipt?: ReceiptSubmission) => {
-    const result = await createExpense.mutateAsync(payload);
+    const offlineNow = !online || (typeof navigator !== 'undefined' && navigator.onLine === false);
+    if (offlineNow) {
+      if (receipt?.file) throw new Error('offline_receipt_not_supported');
+      saveOffline(payload);
+      return;
+    }
+
+    let result: CreateExpenseResult;
+    try {
+      result = await createExpense.mutateAsync(payload);
+    } catch (err) {
+      // A dropped connection after submitting can still be queued safely: the payload
+      // already carries its idempotency key, so a retry cannot double-create.
+      if (!receipt?.file && isNetworkError(err)) {
+        saveOffline(payload);
+        return;
+      }
+      throw err;
+    }
+
     if (receipt) {
       try {
         await saveExpenseReceipt({
@@ -208,16 +242,19 @@ function NewExpenseContent({
   };
 
   const handleSubmit = async (payload: ExpensePayload, receipt?: ReceiptSubmission) => {
-    // The duplicate check is a soft warning; a failed check must never block saving.
-    let duplicate: DuplicateCheckResult;
-    try {
-      duplicate = await findDuplicateExpense(payload);
-    } catch {
-      duplicate = { duplicate: false };
-    }
-    if (duplicate.duplicate) {
-      setPendingDuplicate({ payload, receipt, info: duplicate });
-      return;
+    // Offline: skip the network-only duplicate check and queue the create directly.
+    if (online && !(typeof navigator !== 'undefined' && navigator.onLine === false)) {
+      // The duplicate check is a soft warning; a failed check must never block saving.
+      let duplicate: DuplicateCheckResult;
+      try {
+        duplicate = await findDuplicateExpense(payload);
+      } catch {
+        duplicate = { duplicate: false };
+      }
+      if (duplicate.duplicate) {
+        setPendingDuplicate({ payload, receipt, info: duplicate });
+        return;
+      }
     }
     await persist(payload, receipt);
   };

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" fill="none">
+  <rect width="64" height="64" rx="16" fill="#F7F5F0"/>
+  <circle cx="32" cy="32" r="19" fill="none" stroke="#B7791F" stroke-width="5"/>
+  <path d="M32 13a19 19 0 0 1 19 19H32z" fill="#B7791F"/>
+  <path d="M32 32L45.5 45.5A19 19 0 0 1 19 51z" fill="#F6C453"/>
+  <path d="M20 28 L24 28 L24 38 L20 38 Z" fill="#F7F5F0"/>
+  <path d="M44 28 L48 28 L48 38 L44 38 Z" fill="#F7F5F0"/>
+  <path d="M16 38 L20 38 L20 48 L16 48 Z" fill="#F7F5F0"/>
+  <path d="M56 38 L52 38 L52 48 L56 48 Z" fill="#F7F5F0"/>
+  <path d="M24 48 L28 48 L28 54 L24 54 Z" fill="#F7F5F0"/>
+  <path d="M40 48 L44 48 L44 54 L40 54 Z" fill="#F7F5F0"/>
+  <text x="32" y="58" text-anchor="middle" font-family="Inter, sans-serif" font-size="11" font-weight="500" fill="#5B6472">Set a savings goal</text>
+</svg>
