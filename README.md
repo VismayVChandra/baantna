@@ -125,6 +125,7 @@ docs/                 Architecture & product blueprint (source of truth)
 | Phase 6b: Fuller expense entry — itemized/charges/multi-payer UI, receipts, reactions, flags, edit-history UI, refund shortcut | ✅ Done |
 | Phase 7a: Space analytics page, personal CSV export, notification realtime polish | ✅ Done |
 | Phase 7b: PWA offline expense creates, accessibility/performance pass, polish | ✅ Done |
+| Phase 8: Hardening, testing, deployment | ⏳ In Progress |
 
 Phases 0–7a are implemented end-to-end against the real Supabase schema/RPCs (no mock data): auth,
 shared spaces and expenses (including itemized lines, charges, multi-payer entry, private receipts,

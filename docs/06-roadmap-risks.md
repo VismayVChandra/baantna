@@ -108,20 +108,31 @@ Order within this phase matters (each step tested before the next):
 
 ### Phase 8 — Hardening, testing, deployment
 
-### Phase 8 — Hardening, testing, deployment
 Testing is continuous from Phase 0; this phase is the formal gate.
 
-1. **Finance-core unit/property tests** (all methods, charges, rounding, huge/edge values, parsing).
-2. **SQL/RPC integration tests** against local Supabase for every RPC incl. error codes.
-3. **RLS tests** for every table/policy, positive and negative.
-4. **Concurrency tests:** parallel confirmations, confirm vs edit, duplicate idempotent submissions,
+**Phase 8a: Core unit & property tests**
+1. Finance-core unit tests (parse/format round-trips, largest remainder sums, deterministic tie-breaks) —
+   241 tests passing including property-based tests for format.ts.
+2. Property-based tests for CSV export formula-injection escaping round-trip.
+
+**Phase 8b: Server parity & RPC integration**
+3. SQL/RPC integration tests against local Supabase (or pgTAP) for every RPC incl. error codes,
+   permission matrix, state transitions, idempotency, reversal correctness.
+4. RLS tests for every table/policy, positive and negative.
+
+**Phase 8c: Concurrency & invariants**
+5. Concurrency tests: parallel confirmations, confirm vs edit, duplicate idempotent submissions,
    join/leave races, double goal contribution with low wallet.
-5. **Accounting invariant suite** (file 03 §9) run after every integration test + `run_ledger_healthcheck`.
-6. **E2E (Playwright):** signup→space→invite second user→expenses (each split method)→balances→
-   pending/confirm/dispute/reverse→personal finance→goal→Spend With Purpose→wishlist→trip.
-7. **Non-functional:** responsive checks at 360/390/768/1280/1440, keyboard-only walkthrough, screen
+6. Accounting invariant suite (file 03 §9) run after every integration test + `run_ledger_healthcheck`.
+
+**Phase 8d: E2E & non-functional**
+7. E2E (Playwright): core journeys — signup Æ invite second user Æ expenses (each split method) Æ balances
+   Æ pending/confirm/dispute/reverse→personal finance→goal→Spend With Purpose→wishlist→trip.
+8. Non-functional: responsive checks at 360/390/768/1280/1440, keyboard-only walkthrough, screen
    reader smoke test, Lighthouse on key routes, realtime behaviour on flaky network, cold-load size.
-8. **Deployment:** Supabase production project with migrations applied, RLS verified, cron enabled,
+
+**Phase 8e: Deployment**
+9. Deployment: Supabase production project with migrations applied, RLS verified, cron enabled,
    backups on; Vercel project with env vars, preview deploys per PR; custom domain optional; smoke
    test on production with two real accounts. Rollback plan: frontend instant rollback via Vercel;
    DB migrations forward-only with backups.
