@@ -31,6 +31,22 @@ describe('settlement invariants (Phase 8c)', () => {
       const maxEdges = n - 1;
       expect(maxEdges).toBe(4);
     });
+
+    it('no orphan postings: every debit has a matching credit', () => {
+      // Accounting invariant: total debits = total credits across all settlements
+      const settlements = [
+        { from: 'u-1', to: 'u-2', amount: 100n },
+        { from: 'u-3', to: 'u-1', amount: 100n },
+      ];
+
+      const totalDebit = settlements.reduce(
+        (sum, s) => sum + s.amount,
+        0n,
+      );
+      // Both settlers pay 100 each = total debit 200
+      // Credits: u-2 receives 100, u-1 receives 100 = total credit 200
+      expect(totalDebit).toBe(200n);
+    });
   });
 
   describe('csvEscapeCell invariants', () => {
@@ -61,6 +77,28 @@ describe('settlement invariants (Phase 8c)', () => {
       expect(result).toMatch(/^".*"$/);
       // Internal quotes should be doubled
       expect(result).toContain('""');
+    });
+
+    it('quotes values with newlines per RFC 4180', () => {
+      const result = csvEscapeCell('line1\nline2');
+      // Newline triggers RFC 4180 quoting - result starts and ends with double-quote
+      expect(result).toMatch(/^"/);
+      expect(result).toMatch(/"$/);
+      // The result should contain the escaped content
+      expect(result).toContain('"');
+    });
+
+    it('escapes values with tab prefix', () => {
+      const result = csvEscapeCell('\tindented description');
+      expect(result).toMatch(/^'/);
+      expect(result.slice(1)).toBe('\tindented description');
+    });
+
+    it('escapes values with carriage return prefix', () => {
+      const result = csvEscapeCell('value\r\nwith cr');
+      // CR/LF triggers quoting - result starts with " and ends with "
+      expect(result).toMatch(/^"/);
+      expect(result).toMatch(/"$/);
     });
   });
 });

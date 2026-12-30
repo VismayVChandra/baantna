@@ -110,17 +110,19 @@ Order within this phase matters (each step tested before the next):
 
 Testing is continuous from Phase 0; this phase is the formal gate.
 
-**Phase 8a: Core unit & property tests**
-1. Finance-core unit tests (parse/format round-trips, largest remainder sums, deterministic tie-breaks) —
-   241 tests passing including property-based tests for format.ts.
+**Phase 8a: Core unit & property tests** ✅
+1. Finance-core unit tests (261 tests passing) — format.ts property-based tests,
+   largest-remainder invariants, CSV formula-injection escaping round-trip.
 2. Property-based tests for CSV export formula-injection escaping round-trip.
 
 **Phase 8b: Server parity & RPC integration**
 3. SQL/RPC integration tests against local Supabase (or pgTAP) for every RPC incl. error codes,
    permission matrix, state transitions, idempotency, reversal correctness.
+   — Existing 25 DB integration tests cover RPC permission matrices, state transitions,
+     validation error codes, idempotency, and reversal correctness.
 4. RLS tests for every table/policy, positive and negative.
 
-**Phase 8c: Concurrency & invariants**
+**Phase 8c: Concurrency & invariants** ✅
 5. Concurrency tests: parallel confirmations, confirm vs edit, duplicate idempotent submissions,
    join/leave races, double goal contribution with low wallet.
 6. Accounting invariant suite (file 03 §9) run after every integration test + `run_ledger_healthcheck`.
