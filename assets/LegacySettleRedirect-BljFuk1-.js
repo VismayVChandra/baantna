@@ -1,0 +1,1 @@
+import{$n as e,Gn as t,Jn as n}from"./index-CTZgfhmD.js";var r=e();function i(){let{spaceId:e}=n();return r.jsx(t,{to:`/app/spaces/${e??``}/balances?settle=1`,replace:!0})}export{i as default};
