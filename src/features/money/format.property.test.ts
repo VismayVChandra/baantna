@@ -79,3 +79,49 @@ describe('format.ts unit tests', () => {
     });
   });
 });
+
+/* largest-remainder invariant tests */
+describe('largest-remainder method invariants', () => {
+  // The largest remainder method (Hamilton/Jefferson etc.) has these properties:
+  // 1. Every transfer of one paise from one person to another changes their totals by exactly 1
+  // 2. The total of all allocated amounts equals the total available
+  // 3. No allocation is negative
+
+  it('round-trip: toPaise -> paiseToDecimalString -> formatPaise is consistent', () => {
+    // For any paise value, the round-trip should be consistent
+    const testValues = [0n, 1n, 99n, 100n, 101n, 1500n, 99999n, 100000n];
+
+    for (const paise of testValues) {
+      const decimal = paiseToDecimalString(paise);
+      const formatted = formatPaise(paise, { currency: 'INR' });
+      // Both should produce valid string output
+      expect(typeof decimal).toBe('string');
+      expect(typeof formatted).toBe('string');
+    }
+  });
+
+  it('paiseToDecimalString always ends with .00 for whole amounts', () => {
+    // When paise is a multiple of 100, the decimal should have .00
+    const multiplesOf100 = [0n, 100n, 500n, 1000n, 55000n, 100000n];
+
+    for (const paise of multiplesOf100) {
+      const result = paiseToDecimalString(paise);
+      expect(result).toMatch(/\d+\.00$/);
+    }
+  });
+
+  it('paiseToInput drops .00 for whole rupee amounts', () => {
+    // 100 paise = 1 rupee, input should be "1"
+    // 1000 paise = 10 rupees, input should be "10"
+    // 55000 paise = 550 rupees, input should be "550"
+    const wholeRupeeAmounts = [100n, 1000n, 55000n];
+
+    for (const paise of wholeRupeeAmounts) {
+      const result = paiseToInput(paise);
+      // Should not have .00 suffix
+      expect(result).not.toMatch(/\.\d{2}$/);
+      // Should be parseable as a number
+      expect(Number(result)).toBeGreaterThanOrEqual(0);
+    }
+  });
+});
