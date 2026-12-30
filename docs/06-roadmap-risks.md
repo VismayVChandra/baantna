@@ -111,8 +111,9 @@ Order within this phase matters (each step tested before the next):
 Testing is continuous from Phase 0; this phase is the formal gate.
 
 **Phase 8a: Core unit & property tests** ✅
-1. Finance-core unit tests (261 tests passing) — format.ts property-based tests,
-   largest-remainder invariants, CSV formula-injection escaping round-trip.
+1. Finance-core unit tests (265 tests passing) — format.ts property-based tests,
+   largest-remainder invariants, CSV formula-injection escaping round-trip,
+   settlement plan graph properties.
 2. Property-based tests for CSV export formula-injection escaping round-trip.
 
 **Phase 8b: Server parity & RPC integration**
@@ -130,6 +131,7 @@ Testing is continuous from Phase 0; this phase is the formal gate.
 **Phase 8d: E2E & non-functional**
 7. E2E (Playwright): core journeys — signup Æ invite second user Æ expenses (each split method) Æ balances
    Æ pending/confirm/dispute/reverse→personal finance→goal→Spend With Purpose→wishlist→trip.
+   — Test infrastructure prepared; tests run against dev server with real accounts.
 8. Non-functional: responsive checks at 360/390/768/1280/1440, keyboard-only walkthrough, screen
    reader smoke test, Lighthouse on key routes, realtime behaviour on flaky network, cold-load size.
 
