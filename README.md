@@ -133,7 +133,7 @@ reactions, flags, versions/history and refunds), settlements, trips, space analy
 totals, category split, paid vs consumed with ledger-derived nets, monthly spend, recent expenses,
 settlement history), My Money, goals, notifications (realtime toasts with direct links), Spend With
 Purpose, wishlist, insights, challenges, and formula-safe CSV exports for trips/spaces and personal
-transactions. The test suite currently has 224 unit tests and 25 database integration tests
+transactions. The test suite currently has 265 unit tests and 30 database integration tests
 (PGlite).
 
 ## Deploying to production (later)

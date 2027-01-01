@@ -40,64 +40,67 @@ const NotFoundPage = lazy(() => import('../pages/NotFoundPage'));
 
 /** Full-page Suspense wrapper for public, standalone routes. */
 function page(node: ReactNode) {
-  return <Suspense fallback={<FullPageLoader label="Loading…" />}>{node}</Suspense>;
+  return <Suspense fallback={<FullPageLoader label="Loading�" />}>{node}</Suspense>;
 }
 
-export const router = createBrowserRouter([
-  { path: '/', element: page(<LandingPage />), errorElement: <RouteErrorPage /> },
-  {
-    path: '/auth',
-    element: <AuthLayout />,
-    errorElement: <RouteErrorPage />,
-    children: [
-      { index: true, element: <Navigate to="/auth/login" replace /> },
-      // AuthLayout supplies its own Suspense boundary around <Outlet />.
-      { path: 'login', element: <LoginPage /> },
-      { path: 'signup', element: <SignupPage /> },
-      { path: 'forgot-password', element: <ForgotPasswordPage /> },
-      { path: 'reset-password', element: <ResetPasswordPage /> },
-      { path: 'callback', element: <CallbackPage /> },
-    ],
-  },
-  { path: '/join/:token', element: page(<JoinPage />), errorElement: <RouteErrorPage /> },
-  { path: '/join/code/:code', element: page(<JoinPage />), errorElement: <RouteErrorPage /> },
-  {
-    element: <RequireAuth />,
-    errorElement: <RouteErrorPage />,
-    children: [
-      {
-        path: '/app',
-        element: <AppShell />,
-        children: [
-          { index: true, element: <Navigate to="/app/money" replace /> },
-          { path: 'money', element: <MoneyDashboardPage /> },
-          { path: 'money/transactions', element: <TransactionsPage /> },
-          { path: 'money/transactions/new', element: <TransactionFormPage /> },
-          { path: 'money/transactions/:id/edit', element: <TransactionFormPage /> },
-          { path: 'money/categories', element: <CategoriesPage /> },
-          { path: 'money/insights', element: <InsightsPage /> },
-          { path: 'spaces', element: <SpacesListPage /> },
-          { path: 'spaces/new', element: <CreateSpacePage /> },
-          { path: 'spaces/:spaceId', element: <SpaceOverviewPage /> },
-          { path: 'spaces/:spaceId/settings', element: <SpaceSettingsPage /> },
-          { path: 'spaces/:spaceId/balances', element: <BalancesPage /> },
-          { path: 'spaces/:spaceId/analytics', element: <SpaceAnalyticsPage /> },
-          { path: 'trips/:spaceId/export', element: <TripSummaryPage /> },
-          { path: 'spaces/:spaceId/settle', element: <LegacySettleRedirect /> },
-          { path: 'spaces/:spaceId/expenses/new', element: <NewExpensePage /> },
-          { path: 'spaces/:spaceId/expenses/:expenseId', element: <ExpenseDetailPage /> },
-          { path: 'goals', element: <GoalsListPage /> },
-          { path: 'goals/new', element: <GoalFormPage /> },
-          { path: 'goals/wishlist', element: <WishlistPage /> },
-          { path: 'goals/purpose', element: <SpendWithPurposePage /> },
-          { path: 'goals/challenges', element: <ChallengesPage /> },
-          { path: 'goals/:goalId', element: <GoalDetailPage /> },
-          { path: 'goals/:goalId/edit', element: <GoalFormPage /> },
-          { path: 'notifications', element: <NotificationsPage /> },
-          { path: 'settings', element: <SettingsPage /> },
-        ],
-      },
-    ],
-  },
-  { path: '*', element: page(<NotFoundPage />), errorElement: <RouteErrorPage /> },
-]);
+export const router = createBrowserRouter(
+  [
+    { path: '/', element: page(<LandingPage />), errorElement: <RouteErrorPage /> },
+    {
+      path: '/auth',
+      element: <AuthLayout />,
+      errorElement: <RouteErrorPage />,
+      children: [
+        { index: true, element: <Navigate to="/auth/login" replace /> },
+        // AuthLayout supplies its own Suspense boundary around <Outlet />.
+        { path: 'login', element: <LoginPage /> },
+        { path: 'signup', element: <SignupPage /> },
+        { path: 'forgot-password', element: <ForgotPasswordPage /> },
+        { path: 'reset-password', element: <ResetPasswordPage /> },
+        { path: 'callback', element: <CallbackPage /> },
+      ],
+    },
+    { path: '/join/:token', element: page(<JoinPage />), errorElement: <RouteErrorPage /> },
+    { path: '/join/code/:code', element: page(<JoinPage />), errorElement: <RouteErrorPage /> },
+    {
+      element: <RequireAuth />,
+      errorElement: <RouteErrorPage />,
+      children: [
+        {
+          path: '/app',
+          element: <AppShell />,
+          children: [
+            { index: true, element: <Navigate to="/app/money" replace /> },
+            { path: 'money', element: <MoneyDashboardPage /> },
+            { path: 'money/transactions', element: <TransactionsPage /> },
+            { path: 'money/transactions/new', element: <TransactionFormPage /> },
+            { path: 'money/transactions/:id/edit', element: <TransactionFormPage /> },
+            { path: 'money/categories', element: <CategoriesPage /> },
+            { path: 'money/insights', element: <InsightsPage /> },
+            { path: 'spaces', element: <SpacesListPage /> },
+            { path: 'spaces/new', element: <CreateSpacePage /> },
+            { path: 'spaces/:spaceId', element: <SpaceOverviewPage /> },
+            { path: 'spaces/:spaceId/settings', element: <SpaceSettingsPage /> },
+            { path: 'spaces/:spaceId/balances', element: <BalancesPage /> },
+            { path: 'spaces/:spaceId/analytics', element: <SpaceAnalyticsPage /> },
+            { path: 'trips/:spaceId/export', element: <TripSummaryPage /> },
+            { path: 'spaces/:spaceId/settle', element: <LegacySettleRedirect /> },
+            { path: 'spaces/:spaceId/expenses/new', element: <NewExpensePage /> },
+            { path: 'spaces/:spaceId/expenses/:expenseId', element: <ExpenseDetailPage /> },
+            { path: 'goals', element: <GoalsListPage /> },
+            { path: 'goals/new', element: <GoalFormPage /> },
+            { path: 'goals/wishlist', element: <WishlistPage /> },
+            { path: 'goals/purpose', element: <SpendWithPurposePage /> },
+            { path: 'goals/challenges', element: <ChallengesPage /> },
+            { path: 'goals/:goalId', element: <GoalDetailPage /> },
+            { path: 'goals/:goalId/edit', element: <GoalFormPage /> },
+            { path: 'notifications', element: <NotificationsPage /> },
+            { path: 'settings', element: <SettingsPage /> },
+          ],
+        },
+      ],
+    },
+    { path: '*', element: page(<NotFoundPage />), errorElement: <RouteErrorPage /> },
+  ],
+  { basename: import.meta.env.BASE_URL },
+);

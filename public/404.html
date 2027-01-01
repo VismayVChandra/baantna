@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Baantna</title>
+    <script>
+      // GitHub Pages SPA redirect: preserve the path and redirect to the app base.
+      (function () {
+        var l = window.location;
+        var base = '/baantna/';
+        var path = l.pathname.replace(base, '/');
+        var target = base + '?p=' + encodeURIComponent(path + l.search + l.hash);
+        l.replace(target);
+      })();
+    </script>
+  </head>
+  <body></body>
+</html>

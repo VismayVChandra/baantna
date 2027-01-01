@@ -1435,6 +1435,153 @@ await test('global invariants: journals balance, space nets zero, expense shares
   eq((await q(`select count(*)::int as c from public.settlements where status in ('confirmed','pending','disputed') and (journal_id is not null) <> (status = 'confirmed')`)).c, 0, 'pending/disputed settlements never have a journal');
 });
 
+// ===========================================================================
+// Phase 8 hardening additions: permissions, idempotency, race-safety checks
+// ===========================================================================
+await test('Phase 8: expense idempotency and permission guards', async () => {
+  // fresh space for isolation
+  const s = await rpc(V, 'public.create_space($1::text, $2::public.space_type, $3::text, $4::jsonb, null)', [
+    'Hardening Space', 'friends', 'phase 8 checks', null,
+  ]);
+  const inv = await rpc(V, 'public.create_invitation($1::uuid, $2::int, null, false)', [s.id, 7]);
+  await rpc(A, 'public.join_space($1::text)', [inv.code]);
+
+  const payload = {
+    space_id: s.id,
+    title: 'Idempotent chai',
+    base_amount_paise: '5000',
+    currency: 'INR',
+    category: 'food',
+    split_method: 'equal',
+    split_config: { participants: [V, A] },
+    payers: [{ user_id: V, amount_paise: '5000' }],
+    occurred_at: '2026-12-21T10:00:00Z',
+    idempotency_key: 'idem-phase8-1',
+  };
+  const e1 = await rpc(V, 'public.create_expense($1::jsonb)', [JSON.stringify(payload)]);
+  const e2 = await rpc(V, 'public.create_expense($1::jsonb)', [JSON.stringify(payload)]);
+  eq(e1.id, e2.id, 'same idempotency key returns same expense');
+
+  // different key creates a new expense
+  const e3 = await rpc(V, 'public.create_expense($1::jsonb)', [JSON.stringify({ ...payload, idempotency_key: 'idem-phase8-2' })]);
+  check(e3.id !== e1.id, 'different idempotency key creates new expense');
+
+  // non-member cannot create expense
+  await expectFail(O, 'public.create_expense($1::jsonb)', [JSON.stringify({ ...payload, idempotency_key: 'idem-phase8-outsider' })], 'not_space_member', 'outsider create_expense blocked');
+
+  // non-member cannot read space data via RLS
+  const outsiderExpenses = await sel(O, 'select count(*)::int as c from public.expenses where space_id = $1', [s.id]);
+  eq(outsiderExpenses[0].c, 0, 'outsider cannot read space expenses');
+  const outsiderBalances = await sel(O, 'select count(*)::int as c from public.space_member_balances where space_id = $1', [s.id]);
+  eq(outsiderBalances[0].c, 0, 'outsider cannot read space balances');
+});
+
+await test('Phase 8: settlement confirm guards and double-confirm safety', async () => {
+  const s = await rpc(V, 'public.create_space($1::text, $2::public.space_type, $3::text, $4::jsonb, null)', [
+    'Settle Guard Space', 'friends', 'phase 8 settlement checks', null,
+  ]);
+  const inv = await rpc(V, 'public.create_invitation($1::uuid, $2::int, null, false)', [s.id, 7]);
+  await rpc(A, 'public.join_space($1::text)', [inv.code]);
+
+  // create expense so A owes V
+  await rpc(V, 'public.create_expense($1::jsonb)', [JSON.stringify({
+    space_id: s.id,
+    title: 'Dinner',
+    base_amount_paise: '10000',
+    category: 'food',
+    split_method: 'equal',
+    split_config: { participants: [V, A] },
+    payers: [{ user_id: V, amount_paise: '10000' }],
+    occurred_at: '2026-12-21T12:00:00Z',
+    idempotency_key: 'idem-phase8-settle-exp',
+  })]);
+
+  const settle = await rpc(A, 'public.record_settlement($1::uuid,$2::uuid,$3::bigint,$4::public.settlement_method,$5::text,$6::text,$7::text)', [
+    s.id, V, '5000', 'upi', null, null, 'phase8-settle-1',
+  ]);
+  eq(settle.status, 'pending');
+
+  // payer cannot confirm (only payee)
+  await expectFail(A, 'public.confirm_settlement($1::uuid)', [settle.id], 'not_settlement_payee', 'payer cannot confirm');
+
+  // outsider cannot confirm
+  await expectFail(O, 'public.confirm_settlement($1::uuid)', [settle.id], 'not_settlement_payee', 'outsider cannot confirm');
+
+  // payee confirms
+  const conf = await rpc(V, 'public.confirm_settlement($1::uuid)', [settle.id]);
+  eq(conf.status, 'confirmed');
+
+  // second confirm is idempotent/safe
+  const conf2 = await rpc(V, 'public.confirm_settlement($1::uuid)', [settle.id]);
+  eq(conf2.status, 'confirmed');
+
+  // balances reflect only confirmed settlement once (full 5000 debt settled)
+  const balances = await spaceBalances(V, s.id);
+  eq(balances[A], 0n, 'debtor balance after full confirmed settlement');
+  eq(balances[V], 0n, 'creditor balance after full confirmed settlement');
+
+  // no outstanding debt remains -> another settlement should be rejected
+  await expectFail(A, 'public.record_settlement($1::uuid,$2::uuid,$3::bigint,$4::public.settlement_method,$5::text,$6::text,$7::text)', [
+    s.id, V, '1000', 'upi', null, null, 'phase8-settle-2',
+  ], 'no_outstanding_debt', 'cannot settle when no debt remains');
+});
+
+await test('Phase 8: goal contribution guards and wallet safety', async () => {
+  // wallet seeded earlier with opening balance/transactions in prior tests; use a fresh user
+  const U = '88888888-8888-4888-8888-888888888888';
+  await addUser(U, 'Uma', 'uma@example.com');
+
+  // no wallet funds yet
+  const g = await rpc(U, 'public.create_goal($1::jsonb)', [JSON.stringify({ name: 'Emergency fund', target_paise: '10000' })]);
+  await expectFail(U, 'public.contribute_to_goal($1::uuid, $2::bigint, $3::text, null)', [g.id, '5000', 'too much'], 'insufficient_wallet', 'cannot contribute without funds');
+
+  // add funds then contribute
+  await rpc(U, 'public.create_personal_transaction($1::jsonb)', [JSON.stringify({
+    type: 'income', amount_paise: '7000', title: 'Gift', occurred_at: new Date().toISOString(), idempotency_key: 'uma-income-1',
+  })]);
+  await rpc(U, 'public.contribute_to_goal($1::uuid, $2::bigint, $3::text, null)', [g.id, '5000', 'first']);
+  eq(await wallet(U), 2000n, 'wallet reduced by contribution');
+
+  // cannot over-contribute remaining wallet
+  await expectFail(U, 'public.contribute_to_goal($1::uuid, $2::bigint, $3::text, null)', [g.id, '3000', 'over'], 'insufficient_wallet', 'cannot over-contribute wallet');
+
+  // wallet still intact after failed attempt
+  eq(await wallet(U), 2000n, 'wallet unchanged after failed contribution');
+});
+
+await test('Phase 8: RLS blocks direct writes to financial tables', async () => {
+  // direct inserts/updates should fail for authenticated users
+  const insertLedger = async () => withUser(V, async () => {
+    await db.query(`insert into public.ledger_postings (journal_id, account_id, amount_paise) values (gen_random_uuid(), gen_random_uuid(), 100)`);
+  });
+  let blocked = false;
+  try { await insertLedger(); } catch (e) { blocked = true; }
+  check(blocked, 'direct insert into ledger_postings blocked');
+
+  const insertJournal = async () => withUser(V, async () => {
+    await db.query(`insert into public.journal_entries (kind, description, created_by) values ('adjustment', 'hack', $1)`, [V]);
+  });
+  blocked = false;
+  try { await insertJournal(); } catch (e) { blocked = true; }
+  check(blocked, 'direct insert into journal_entries blocked');
+
+  const insertSettlement = async () => withUser(V, async () => {
+    await db.query(`insert into public.settlements (space_id, from_user_id, to_user_id, amount_paise, created_by) values (gen_random_uuid(), $1, $2, 100, $1)`, [V, A]);
+  });
+  blocked = false;
+  try { await insertSettlement(); } catch (e) { blocked = true; }
+  check(blocked, 'direct insert into settlements blocked');
+});
+
+await test('Phase 8: global invariants still hold after hardening cases', async () => {
+  const q = async (sql) => (await exec(sql)).rows[0];
+  eq((await q('select count(*)::int as c from (select journal_id from public.ledger_postings group by journal_id having sum(amount_paise) <> 0) x')).c, 0, 'balanced journals');
+  eq((await q('select count(*)::int as c from (select space_id, sum(net) as s from (select a.space_id, sum(p.amount_paise) as net from public.ledger_postings p join public.ledger_accounts a on a.id = p.account_id where a.space_id is not null group by a.space_id, a.user_id) t group by space_id having sum(net) <> 0) z')).c, 0, 'space nets sum to zero');
+  eq((await q("select count(*)::int as c from public.expenses e where e.status = 'active' and e.amount_paise <> (select coalesce(sum(share_paise),0) from public.expense_participants p where p.expense_id = e.id)")).c, 0, 'active expense shares sum to total');
+  eq((await q("select count(*)::int as c from public.expenses e where e.status = 'active' and e.amount_paise <> (select coalesce(sum(amount_paise),0) from public.expense_payers p where p.expense_id = e.id)")).c, 0, 'active expense payers sum to total');
+  eq((await q(`select count(*)::int as c from public.settlements where status = 'confirmed' and journal_id is null`)).c, 0, 'confirmed settlements always have a journal');
+});
+
 // ---------------------------------------------------------------------------
 console.log(`\n${passed} passed, ${failures.length} failed`);
 if (failures.length) {
