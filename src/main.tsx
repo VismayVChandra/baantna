@@ -8,6 +8,16 @@ import { ThemeProvider } from './app/ThemeProvider';
 import { queryClient } from './lib/queryClient';
 import './styles/tailwind.css';
 
+function registerServiceWorker() {
+  if (!('serviceWorker' in navigator)) return;
+  window.addEventListener('load', () => {
+    const swUrl = `${import.meta.env.BASE_URL}sw.js`;
+    navigator.serviceWorker.register(swUrl, { scope: import.meta.env.BASE_URL }).catch((err) => {
+      console.warn('Service worker registration failed:', err);
+    });
+  });
+}
+
 const container = document.getElementById('root');
 if (!container) throw new Error('Root element #root was not found');
 
@@ -24,3 +34,5 @@ createRoot(container).render(
     </AppErrorBoundary>
   </StrictMode>,
 );
+
+registerServiceWorker();
