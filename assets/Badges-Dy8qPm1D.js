@@ -1,1 +1,0 @@
-import{$n as e,en as t}from"./index-bzUIUhAz.js";import{a,i}from"./spaceMeta-CtWlVHy6.js";var r=e();function n({role:e,className:n}){return r.jsx(`span`,{className:t(`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold`,i[e],n),children:a[e]})}export{n as t};

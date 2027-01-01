@@ -1,0 +1,3 @@
+import{Hn as e}from"./index-DWm427qx.js";var t={name:`download`,size:24,node:[[`path`,{d:`M12 15V3`,key:`m9g1x1`}],[`path`,{d:`M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4`,key:`ih7n3h`}],[`path`,{d:`m7 10 5 5 5-5`,key:`brsn70`}]]};t.node;var n=e(t),r=/^[=+\-@\t\r]/;function i(e){if(e==null)return``;let t=String(e);return r.test(t)&&(t=`'${t}`),/[",\r\n]/.test(t)&&(t=`"${t.replace(/"/g,`""`)}"`),t}function a(e){return`${e.map(e=>e.map(i).join(`,`)).join(`\r
+`)}\r
+`}function o(e,t){let n=new Blob([`﻿`,t],{type:`text/csv;charset=utf-8;`}),r=URL.createObjectURL(n),i=document.createElement(`a`);i.href=r,i.download=e,i.rel=`noopener`,document.body.appendChild(i),i.click(),i.remove(),window.setTimeout(()=>URL.revokeObjectURL(r),1e3)}export{a as n,n as r,o as t};
